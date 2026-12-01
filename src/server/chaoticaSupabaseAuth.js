@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { clearChaoticaPasswordGateCookie, getChaoticaPasswordSession } from './chaoticaPasswordGate';
+import { clearChaoticaPasswordGateCookie } from './chaoticaPasswordGate';
 
 export const CHAOTICA_ACCESS_COOKIE = 'chaotica-supabase-session-access';
 export const CHAOTICA_REFRESH_COOKIE = 'chaotica-supabase-session-refresh';
@@ -194,9 +194,6 @@ export async function verifyChaoticaEmailOtp(email, token) {
 }
 
 export async function getChaoticaSession() {
-  const passwordSession = await getChaoticaPasswordSession();
-  if (passwordSession.configured) return passwordSession;
-
   const config = getSupabaseAuthConfig();
   if (!config.configured) return { ok: false, configured: false, error: 'supabase_auth_not_configured' };
 

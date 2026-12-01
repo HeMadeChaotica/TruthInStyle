@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import ChaoticaPasswordPlaque from './ChaoticaPasswordPlaque';
 import ChaoticaPasskeyPlaque from './ChaoticaPasskeyPlaque';
 
 const OATH_TEXT = 'Eugene this is your safest place. Tell it all! Tell it true! Tell it so you will remember how you got through';
@@ -34,8 +33,7 @@ export default function ChaoticaOpeningGate() {
   const [speechSupported, setSpeechSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [speechLevel, setSpeechLevel] = useState(0);
-  const [passwordGateConfigured, setPasswordGateConfigured] = useState(null);
-  const visualPhase = ['password', 'passkey', 'passkey-enroll'].includes(phase) ? 'password' : phase;
+  const visualPhase = phase === 'passkey' ? 'password' : phase;
 
   const oathPiecesHeard = countMatchedPhrases(heardOath);
   const spokenOathIsAccepted = oathPiecesHeard >= 3;
@@ -57,12 +55,7 @@ export default function ChaoticaOpeningGate() {
       const response = await fetch('/api/chaotica-auth/session', { cache: 'no-store' });
       const payload = await response.json().catch(() => ({}));
       if (cancelled) return;
-      setPasswordGateConfigured(Boolean(payload.passwordGateConfigured));
-      if (payload.authorized) {
-        setPhase(payload.passwordGateConfigured ? 'passkey-enroll' : 'oath');
-      } else {
-        setPhase(payload.passwordGateConfigured ? 'password' : 'passkey');
-      }
+      setPhase(payload.authorized ? 'oath' : 'passkey');
     };
     inspectGate();
     return () => { cancelled = true; };
@@ -207,24 +200,7 @@ export default function ChaoticaOpeningGate() {
           />
         ))}
       </div>
-      {phase === 'password' && passwordGateConfigured !== null ? (
-        <ChaoticaPasswordPlaque
-          onAuthorized={() => {
-            setMessage('THE PASSWORD IS TRUE. CREATE YOUR TOUCH ID PASSKEY.');
-            setPhase('passkey-enroll');
-          }}
-        />
-      ) : null}
-      {phase === 'passkey-enroll' ? (
-        <ChaoticaPasskeyPlaque
-          mode="enroll"
-          onAuthorized={() => {
-            setMessage('TOUCH ID IS TRUE. SPEAK THE OATH.');
-            setPhase('oath');
-          }}
-        />
-      ) : null}
-      {phase === 'passkey' && passwordGateConfigured === false ? (
+      {phase === 'passkey' ? (
         <ChaoticaPasskeyPlaque
           onAuthorized={() => {
             setMessage('TOUCH ID IS TRUE. SPEAK THE OATH.');

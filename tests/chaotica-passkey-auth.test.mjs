@@ -2,29 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-test('CHAOTICA switches from one-time password bootstrap to passkey-only entry', async () => {
+test('CHAOTICA opens directly with its registered passkey', async () => {
   const gate = await readFile(new URL('../components/opening/ChaoticaOpeningGate.jsx', import.meta.url), 'utf8');
   const passkey = await readFile(new URL('../components/opening/ChaoticaPasskeyPlaque.jsx', import.meta.url), 'utf8');
 
-  assert.match(gate, /payload\.passwordGateConfigured \? 'passkey-enroll' : 'oath'/);
-  assert.match(gate, /payload\.passwordGateConfigured \? 'password' : 'passkey'/);
+  assert.match(gate, /setPhase\(payload\.authorized \? 'oath' : 'passkey'\)/);
   assert.match(gate, /<ChaoticaPasskeyPlaque/);
-  assert.match(passkey, /supabase\.auth\.registerPasskey\(\)/);
   assert.match(passkey, /supabase\.auth\.signInWithPasskey\(\)/);
-  assert.match(passkey, /PASSKEY CREATED\. USE TOUCH ID ONCE MORE TO PROVE IT\./);
+  assert.doesNotMatch(gate, /ChaoticaPasswordPlaque/);
+  assert.doesNotMatch(passkey, /registerPasskey/);
   assert.doesNotMatch(passkey, /type="email"/);
 });
 
-test('one-time email enrollment is sealed behind the retiring password session', async () => {
+test('retired password and email bootstrap routes stay sealed', async () => {
+  const passwordRoute = await readFile(new URL('../app/api/chaotica-auth/password/route.js', import.meta.url), 'utf8');
   const sendRoute = await readFile(new URL('../app/api/chaotica-auth/otp/send/route.js', import.meta.url), 'utf8');
   const verifyRoute = await readFile(new URL('../app/api/chaotica-auth/otp/verify/route.js', import.meta.url), 'utf8');
   const serverAuth = await readFile(new URL('../src/server/chaoticaSupabaseAuth.js', import.meta.url), 'utf8');
 
+  assert.match(passwordRoute, /passkey_only/);
   for (const source of [sendRoute, verifyRoute]) {
-    assert.match(source, /getChaoticaPasswordSession\(\)/);
     assert.match(source, /passkey_bootstrap_closed/);
-    assert.match(source, /password_authorization_required/);
+    assert.doesNotMatch(source, /sendChaoticaEmailOtp|verifyChaoticaEmailOtp/);
   }
+  assert.doesNotMatch(serverAuth, /getChaoticaPasswordSession/);
   assert.match(serverAuth, /export async function establishChaoticaSupabaseSession/);
   assert.match(serverAuth, /await verifySupabaseAccessToken\(cleanText\(accessToken\)\)/);
   assert.doesNotMatch(serverAuth, /await setSessionCookies\(payload\);/);
