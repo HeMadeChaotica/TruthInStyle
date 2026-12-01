@@ -136,6 +136,48 @@ body:has(.chaotica-opening) { background: #10070b; }
 .chaotica-auth-seal span { color: #fff5f6 !important; font-size: 1.05rem; }
 .chaotica-auth-plaque > span { display: block; margin-top: 8px; text-align: center; font-size: .7rem; color: #f8c5cc !important; }
 
+.chaotica-passkey-plaque {
+  display: grid;
+  gap: 10px;
+  width: min(390px, calc(100vw - 34px));
+  padding: 16px;
+  text-align: center;
+}
+
+.chaotica-passkey-plaque > strong {
+  font-family: var(--app-font-marker) !important;
+  color: #f7d99f;
+  font-size: .9rem;
+  letter-spacing: .08em;
+  text-shadow: 0 0 14px rgba(174, 28, 72, .85);
+}
+
+.chaotica-passkey-plaque .chaotica-passkey-action,
+.chaotica-passkey-plaque .chaotica-passkey-existing {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-family: var(--app-font-marker) !important;
+  font-weight: 700;
+  letter-spacing: .04em;
+  box-shadow: 0 0 20px rgba(245, 157, 180, .42), inset 0 0 12px rgba(255,255,255,.28);
+}
+
+.chaotica-passkey-plaque .chaotica-passkey-existing {
+  min-height: 34px;
+  border-color: rgba(255, 224, 220, .42);
+  background: rgba(75, 25, 47, .5);
+  font-size: .68rem;
+  box-shadow: none;
+}
+
+.chaotica-passkey-code-form {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 48px !important;
+  gap: 10px;
+}
+
 .chaotica-auth-plaque button:disabled,
 .chaotica-oath button:disabled { cursor: wait; opacity: .72; }
 

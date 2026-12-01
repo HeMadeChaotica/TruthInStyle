@@ -1,9 +1,18 @@
 import { NextResponse } from 'next/server';
-import { sendChaoticaEmailOtp } from '../../../../../src/server/chaoticaSupabaseAuth';
+import { getSupabaseAuthConfig, sendChaoticaEmailOtp } from '../../../../../src/server/chaoticaSupabaseAuth';
+import { getChaoticaPasswordSession } from '../../../../../src/server/chaoticaPasswordGate';
 
 export async function POST(request) {
-  const body = await request.json().catch(() => ({}));
-  const result = await sendChaoticaEmailOtp(body?.email);
+  const passwordSession = await getChaoticaPasswordSession();
+  if (!passwordSession.configured) {
+    return NextResponse.json({ error: 'passkey_bootstrap_closed' }, { status: 410 });
+  }
+  if (!passwordSession.ok) {
+    return NextResponse.json({ error: 'password_authorization_required' }, { status: 401 });
+  }
+
+  await request.json().catch(() => ({}));
+  const result = await sendChaoticaEmailOtp(getSupabaseAuthConfig().ownerEmail);
   if (!result.ok) {
     return NextResponse.json({
       error: result.error,

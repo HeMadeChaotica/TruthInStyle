@@ -50,6 +50,11 @@ function ownerEmailMatches(email, ownerEmail) {
 }
 
 export async function clearChaoticaAuthCookies() {
+  await clearChaoticaSupabaseCookies();
+  await clearChaoticaPasswordGateCookie();
+}
+
+export async function clearChaoticaSupabaseCookies() {
   const cookieStore = await cookies();
   [
     CHAOTICA_ACCESS_COOKIE,
@@ -57,7 +62,6 @@ export async function clearChaoticaAuthCookies() {
     LEGACY_CHAOTICA_ACCESS_COOKIE,
     LEGACY_CHAOTICA_REFRESH_COOKIE,
   ].forEach((name) => cookieStore.delete(name));
-  await clearChaoticaPasswordGateCookie();
 }
 
 export async function verifySupabaseAccessToken(accessToken) {
@@ -103,9 +107,29 @@ async function setSessionCookies(session) {
   cookieStore.delete(LEGACY_CHAOTICA_REFRESH_COOKIE);
 }
 
+export async function establishChaoticaSupabaseSession({ accessToken, refreshToken, expiresIn } = {}) {
+  const verified = await verifySupabaseAccessToken(cleanText(accessToken));
+  if (!verified.ok) {
+    return {
+      ok: false,
+      configured: verified.configured !== false,
+      status: verified.status || 401,
+      error: verified.error || 'passkey_session_check_failed',
+      error_description: verified.error_description || null,
+    };
+  }
+
+  await setSessionCookies({
+    access_token: cleanText(accessToken),
+    refresh_token: cleanText(refreshToken),
+    expires_in: Number(expiresIn || 3600),
+  });
+  return { ok: true, configured: true, authorization: 'passkey' };
+}
+
 export async function sendChaoticaEmailOtp(email) {
   const config = getSupabaseAuthConfig();
-  await clearChaoticaAuthCookies();
+  await clearChaoticaSupabaseCookies();
   if (!config.configured) return { ok: false, configured: false, status: 503, error: 'supabase_auth_not_configured' };
   if (!ownerEmailMatches(email, config.ownerEmail)) {
     return { ok: false, configured: true, status: 403, error: 'owner_authorization_only', message: 'Owner authorization only.' };
@@ -127,7 +151,7 @@ export async function sendChaoticaEmailOtp(email) {
 
 export async function verifyChaoticaEmailOtp(email, token) {
   const config = getSupabaseAuthConfig();
-  await clearChaoticaAuthCookies();
+  await clearChaoticaSupabaseCookies();
   if (!config.configured) return { ok: false, configured: false, status: 503, error: 'supabase_auth_not_configured' };
   if (!ownerEmailMatches(email, config.ownerEmail)) {
     return { ok: false, configured: true, status: 403, error: 'owner_authorization_only', message: 'Owner authorization only.' };
@@ -158,8 +182,15 @@ export async function verifyChaoticaEmailOtp(email, token) {
     };
   }
 
-  await setSessionCookies(payload);
-  return { ok: true, configured: true };
+  return {
+    ok: true,
+    configured: true,
+    session: {
+      accessToken: payload.access_token,
+      refreshToken: payload.refresh_token,
+      expiresIn: payload.expires_in,
+    },
+  };
 }
 
 export async function getChaoticaSession() {
