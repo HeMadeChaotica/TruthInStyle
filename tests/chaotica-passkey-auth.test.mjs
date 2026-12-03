@@ -11,6 +11,13 @@ test('CHAOTICA opens directly with its registered passkey', async () => {
   assert.match(gate, /<ChaoticaPasskeyPlaque/);
   assert.match(passkey, /preparePasskeyAuthentication\(\)/);
   assert.match(passkey, /completePreparedPasskeyAuthentication\(request\)/);
+  assert.match(passkey, /browserHasLocalTouchIdPasskeyAccess\(\)/);
+  assert.match(passkey, /COPY SAFARI LINK/);
+  assert.match(passkeyClient, /isUserVerifyingPlatformAuthenticatorAvailable/);
+  assert.ok(
+    passkey.indexOf('browserHasLocalTouchIdPasskeyAccess()') < passkey.indexOf('prepare();'),
+    'embedded browsers must be rejected before a passkey challenge can trigger the dead QR path',
+  );
   assert.match(passkeyClient, /auth\.passkey\.startAuthentication\(\)/);
   assert.match(passkeyClient, /navigator\.credentials\.get\(\{/);
   assert.match(passkeyClient, /mediation: 'required'/);

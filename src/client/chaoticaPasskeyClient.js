@@ -17,6 +17,17 @@ export function browserSupportsPasskeys() {
     && Boolean(window.navigator?.credentials);
 }
 
+export async function browserHasLocalTouchIdPasskeyAccess() {
+  if (!browserSupportsPasskeys()) return false;
+  const checkAvailability = window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable;
+  if (typeof checkAvailability !== 'function') return false;
+  try {
+    return await checkAvailability.call(window.PublicKeyCredential);
+  } catch {
+    return false;
+  }
+}
+
 export function getChaoticaPasskeyClient() {
   if (passkeyClient) return passkeyClient;
   const { supabaseUrl, anonKey } = getPublicAuthConfig();

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import {
+  browserHasLocalTouchIdPasskeyAccess,
   browserSupportsPasskeys,
   completePreparedPasskeyAuthentication,
   preparePasskeyAuthentication,
@@ -23,6 +24,7 @@ function readablePasskeyError(error) {
 
 export default function ChaoticaPasskeyPlaque({ onAuthorized }) {
   const [supported, setSupported] = useState(true);
+  const [localTouchId, setLocalTouchId] = useState(null);
   const [passkeyRequest, setPasskeyRequest] = useState(null);
   const [preparing, setPreparing] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -34,6 +36,7 @@ export default function ChaoticaPasskeyPlaque({ onAuthorized }) {
     const nextSupported = browserSupportsPasskeys();
     setSupported(nextSupported);
     if (!nextSupported) {
+      setLocalTouchId(false);
       setPreparing(false);
       return undefined;
     }
@@ -55,12 +58,34 @@ export default function ChaoticaPasskeyPlaque({ onAuthorized }) {
       refreshTimer = window.setTimeout(prepare, refreshIn);
     };
 
-    prepare();
+    const inspectBrowser = async () => {
+      const nextLocalTouchId = await browserHasLocalTouchIdPasskeyAccess();
+      if (cancelled) return;
+      setLocalTouchId(nextLocalTouchId);
+      if (!nextLocalTouchId) {
+        setPreparing(false);
+        setStatus('COPY THE LINK, OPEN SAFARI, AND PASTE IT THERE. SAFARI WILL USE YOUR SAVED TOUCH ID PASSKEY.');
+        return;
+      }
+      prepare();
+    };
+
+    inspectBrowser();
     return () => {
       cancelled = true;
       if (refreshTimer) window.clearTimeout(refreshTimer);
     };
   }, []);
+
+  const copySafariLink = async () => {
+    const safariUrl = 'https://www.tellnolies.app/';
+    try {
+      await window.navigator.clipboard.writeText(safariUrl);
+      setStatus('LINK COPIED. OPEN SAFARI, PASTE IT, THEN USE TOUCH ID.');
+    } catch {
+      setStatus(`OPEN SAFARI AND ENTER ${safariUrl}`);
+    }
+  };
 
   const signIn = async () => {
     if (busy || preparing || !passkeyRequest) return;
@@ -85,11 +110,14 @@ export default function ChaoticaPasskeyPlaque({ onAuthorized }) {
     }
   };
 
-  if (!supported) {
+  if (!supported || localTouchId === false) {
     return (
       <section className="chaotica-auth-plaque chaotica-passkey-plaque" aria-label="CHAOTICA passkey gate">
-        <strong>TOUCH ID IS REQUIRED</strong>
-        <span role="alert">OPEN CHAOTICA IN SAFARI ON YOUR MACBOOK TO USE THE PASSKEY.</span>
+        <strong>TOUCH ID NEEDS SAFARI</strong>
+        <button type="button" className="chaotica-passkey-action" onClick={copySafariLink}>
+          COPY SAFARI LINK
+        </button>
+        <span role="status">{status || 'THIS CHAT WINDOW CANNOT ACCESS THE MACBOOK TOUCH ID PASSKEY.'}</span>
       </section>
     );
   }
