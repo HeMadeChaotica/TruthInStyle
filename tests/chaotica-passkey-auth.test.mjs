@@ -5,10 +5,20 @@ import { readFile } from 'node:fs/promises';
 test('CHAOTICA opens directly with its registered passkey', async () => {
   const gate = await readFile(new URL('../components/opening/ChaoticaOpeningGate.jsx', import.meta.url), 'utf8');
   const passkey = await readFile(new URL('../components/opening/ChaoticaPasskeyPlaque.jsx', import.meta.url), 'utf8');
+  const passkeyClient = await readFile(new URL('../src/client/chaoticaPasskeyClient.js', import.meta.url), 'utf8');
 
   assert.match(gate, /setPhase\(payload\.authorized \? 'oath' : 'passkey'\)/);
   assert.match(gate, /<ChaoticaPasskeyPlaque/);
-  assert.match(passkey, /supabase\.auth\.signInWithPasskey\(\)/);
+  assert.match(passkey, /preparePasskeyAuthentication\(\)/);
+  assert.match(passkey, /completePreparedPasskeyAuthentication\(request\)/);
+  assert.match(passkeyClient, /auth\.passkey\.startAuthentication\(\)/);
+  assert.match(passkeyClient, /navigator\.credentials\.get\(\{/);
+  assert.match(passkeyClient, /mediation: 'required'/);
+  assert.match(passkeyClient, /auth\.passkey\.verifyAuthentication/);
+  assert.ok(
+    passkeyClient.indexOf('navigator.credentials.get({') < passkeyClient.indexOf('const credential = await credentialPromise'),
+    'Safari must receive the WebAuthn request before the first await consumes the button gesture',
+  );
   assert.doesNotMatch(gate, /ChaoticaPasswordPlaque/);
   assert.doesNotMatch(passkey, /registerPasskey/);
   assert.doesNotMatch(passkey, /type="email"/);
