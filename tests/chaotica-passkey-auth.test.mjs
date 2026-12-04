@@ -65,3 +65,21 @@ test('the browser passkey session is owner-verified before httpOnly cookies are 
   assert.match(middleware, /TRUSTED_DEVICE_TTL_SECONDS = 60 \* 60 \* 24 \* 365/);
   assert.match(middleware, /maxAge: TRUSTED_DEVICE_TTL_SECONDS/);
 });
+
+test('a one-time owner bootstrap can trust this browser without leaving a reusable bypass', async () => {
+  const bootstrap = await readFile(new URL('../src/server/chaoticaTrustedDeviceBootstrap.js', import.meta.url), 'utf8');
+  const route = await readFile(new URL('../app/api/chaotica-auth/trusted-device/[token]/route.js', import.meta.url), 'utf8');
+
+  assert.match(bootstrap, /createHash\('sha256'\)/);
+  assert.match(bootstrap, /used_at=is\.null/);
+  assert.match(bootstrap, /expires_at=gt\./);
+  assert.match(bootstrap, /auth\/v1\/admin\/generate_link/);
+  assert.match(bootstrap, /type: 'magiclink'/);
+  assert.match(bootstrap, /establishChaoticaSupabaseSession/);
+  assert.match(bootstrap, /Prefer: 'return=representation'/);
+  assert.match(bootstrap, /claimedRecords\.length !== 1/);
+  assert.match(bootstrap, /used_at: new Date\(\)\.toISOString\(\)/);
+  assert.match(route, /Referrer-Policy', 'no-referrer'/);
+  assert.match(route, /NextResponse\.redirect/);
+  assert.doesNotMatch(route, /password|email/i);
+});
