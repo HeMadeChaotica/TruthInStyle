@@ -51,6 +51,8 @@ test('retired password and email bootstrap routes stay sealed', async () => {
 test('the browser passkey session is owner-verified before httpOnly cookies are issued', async () => {
   const passkeyClient = await readFile(new URL('../src/client/chaoticaPasskeyClient.js', import.meta.url), 'utf8');
   const sessionRoute = await readFile(new URL('../app/api/chaotica-auth/passkey/session/route.js', import.meta.url), 'utf8');
+  const serverAuth = await readFile(new URL('../src/server/chaoticaSupabaseAuth.js', import.meta.url), 'utf8');
+  const middleware = await readFile(new URL('../middleware.js', import.meta.url), 'utf8');
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
   assert.equal(packageJson.dependencies['@supabase/supabase-js'], '2.120.0');
@@ -58,4 +60,8 @@ test('the browser passkey session is owner-verified before httpOnly cookies are 
   assert.match(passkeyClient, /autoRefreshToken:\s*false/);
   assert.match(passkeyClient, /\/api\/chaotica-auth\/passkey\/session/);
   assert.match(sessionRoute, /establishChaoticaSupabaseSession/);
+  assert.match(serverAuth, /TRUSTED_DEVICE_TTL_SECONDS = 60 \* 60 \* 24 \* 365/);
+  assert.match(serverAuth, /maxAge: TRUSTED_DEVICE_TTL_SECONDS/);
+  assert.match(middleware, /TRUSTED_DEVICE_TTL_SECONDS = 60 \* 60 \* 24 \* 365/);
+  assert.match(middleware, /maxAge: TRUSTED_DEVICE_TTL_SECONDS/);
 });

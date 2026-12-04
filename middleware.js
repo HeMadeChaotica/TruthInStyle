@@ -5,6 +5,7 @@ const CHAOTICA_REFRESH_COOKIE = 'chaotica-supabase-session-refresh';
 const LEGACY_CHAOTICA_ACCESS_COOKIE = 'chaotica-supabase-access';
 const LEGACY_CHAOTICA_REFRESH_COOKIE = 'chaotica-supabase-refresh';
 const CHAOTICA_PASSWORD_SESSION_COOKIE = 'chaotica-password-gate-session';
+const TRUSTED_DEVICE_TTL_SECONDS = 60 * 60 * 24 * 365;
 
 const PROTECTED_PATHS = [
   '/525600',
@@ -143,7 +144,7 @@ export async function middleware(request) {
       if (refreshed.refresh_token) {
         response.cookies.set(CHAOTICA_REFRESH_COOKIE, refreshed.refresh_token, {
           ...SESSION_COOKIE_OPTIONS,
-          maxAge: 60 * 60 * 24 * 30,
+          maxAge: TRUSTED_DEVICE_TTL_SECONDS,
         });
       }
       response.cookies.delete(LEGACY_CHAOTICA_ACCESS_COOKIE);
