@@ -66,9 +66,10 @@ test('the browser passkey session is owner-verified before httpOnly cookies are 
   assert.match(middleware, /maxAge: TRUSTED_DEVICE_TTL_SECONDS/);
 });
 
-test('a one-time owner bootstrap can trust this browser without leaving a reusable bypass', async () => {
+test('a one-time owner bootstrap can pair the native Touch ID app without leaving a reusable bypass', async () => {
   const bootstrap = await readFile(new URL('../src/server/chaoticaTrustedDeviceBootstrap.js', import.meta.url), 'utf8');
-  const route = await readFile(new URL('../app/api/chaotica-auth/trusted-device/[token]/route.js', import.meta.url), 'utf8');
+  const route = await readFile(new URL('../app/api/chaotica-auth/trusted-device/native/route.js', import.meta.url), 'utf8');
+  const desktop = await readFile(new URL('../desktop/macos/TruthInStyle/Sources/main.swift', import.meta.url), 'utf8');
 
   assert.match(bootstrap, /createHash\('sha256'\)/);
   assert.match(bootstrap, /used_at=is\.null/);
@@ -80,6 +81,12 @@ test('a one-time owner bootstrap can trust this browser without leaving a reusab
   assert.match(bootstrap, /claimedRecords\.length !== 1/);
   assert.match(bootstrap, /used_at: new Date\(\)\.toISOString\(\)/);
   assert.match(route, /Referrer-Policy', 'no-referrer'/);
-  assert.match(route, /NextResponse\.redirect/);
+  assert.match(route, /export async function POST/);
+  assert.match(route, /origin_not_allowed/);
+  assert.match(route, /authorization: 'native_touch_id'/);
   assert.doesNotMatch(route, /password|email/i);
+  assert.match(desktop, /deviceOwnerAuthenticationWithBiometrics/);
+  assert.match(desktop, /trusted-device\/native/);
+  assert.match(desktop, /deleteBootstrapTokenFromKeychain/);
+  assert.doesNotMatch(desktop, /COPY SAFARI LINK/);
 });

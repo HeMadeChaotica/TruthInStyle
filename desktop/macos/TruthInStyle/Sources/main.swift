@@ -1,14 +1,22 @@
 import Cocoa
 import WebKit
 import Speech
+import LocalAuthentication
+import Security
 
 private let chaoticaURL = URL(string: "https://www.tellnolies.app/")!
+private let bootstrapKeychainService = "app.chaotica.desktop.trusted-device-bootstrap"
+private let bootstrapKeychainAccount = "owner"
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
   private var window: NSWindow!
   private var webView: WKWebView!
   private var openingSplashView: NSImageView!
+  private var desktopGateStatus: NSTextField!
+  private var touchIDRetryButton: NSButton!
   private var hasRevealedWebContent = false
+  private var isAuthenticatingWithTouchID = false
+  private var pendingBootstrapToken: String?
   private let audioEngine = AVAudioEngine()
   private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
   private var recognitionTask: SFSpeechRecognitionTask?
@@ -65,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     let rootView = NSView(frame: startFrame)
     rootView.wantsLayer = true
+    rootView.layer?.backgroundColor = NSColor.black.cgColor
     window.contentView = rootView
 
     openingSplashView = NSImageView(frame: rootView.bounds)
@@ -73,11 +82,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     openingSplashView.autoresizingMask = [.width, .height]
     rootView.addSubview(openingSplashView)
 
+    desktopGateStatus = NSTextField(labelWithString: "")
+    desktopGateStatus.translatesAutoresizingMaskIntoConstraints = false
+    desktopGateStatus.alignment = .center
+    desktopGateStatus.textColor = NSColor(calibratedRed: 1.0, green: 0.72, blue: 0.84, alpha: 1.0)
+    desktopGateStatus.font = NSFont.systemFont(ofSize: 18, weight: .semibold)
+    desktopGateStatus.maximumNumberOfLines = 2
+    desktopGateStatus.isHidden = true
+    rootView.addSubview(desktopGateStatus)
+
+    touchIDRetryButton = NSButton(title: "ENTER WITH TOUCH ID", target: self, action: #selector(retryTouchID))
+    touchIDRetryButton.translatesAutoresizingMaskIntoConstraints = false
+    touchIDRetryButton.bezelStyle = .rounded
+    touchIDRetryButton.controlSize = .large
+    touchIDRetryButton.isHidden = true
+    rootView.addSubview(touchIDRetryButton)
+
+    NSLayoutConstraint.activate([
+      desktopGateStatus.centerXAnchor.constraint(equalTo: rootView.centerXAnchor),
+      desktopGateStatus.bottomAnchor.constraint(equalTo: rootView.bottomAnchor, constant: -118),
+      desktopGateStatus.widthAnchor.constraint(lessThanOrEqualTo: rootView.widthAnchor, multiplier: 0.72),
+      touchIDRetryButton.centerXAnchor.constraint(equalTo: rootView.centerXAnchor),
+      touchIDRetryButton.topAnchor.constraint(equalTo: desktopGateStatus.bottomAnchor, constant: 18),
+    ])
+
     webView.frame = rootView.bounds
     webView.autoresizingMask = [.width, .height]
     webView.isHidden = true
     rootView.addSubview(webView)
-    webView.load(URLRequest(url: chaoticaURL))
 
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
@@ -88,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         self.window.toggleFullScreen(nil)
       }
       self.ensureStaffCompanionIsRunning()
+      self.authenticateDesktopWithTouchID()
     }
 
     beginShortcutMonitoring()
@@ -105,6 +138,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
   func applicationDidBecomeActive(_ notification: Notification) {
     ensureStaffCompanionIsRunning()
+  }
+
+  @objc private func retryTouchID() {
+    authenticateDesktopWithTouchID()
+  }
+
+  private func authenticateDesktopWithTouchID() {
+    guard !isAuthenticatingWithTouchID, webView.url == nil else { return }
+    isAuthenticatingWithTouchID = true
+    desktopGateStatus.isHidden = true
+    touchIDRetryButton.isHidden = true
+
+    let context = LAContext()
+    context.localizedCancelTitle = "Not Now"
+    var policyError: NSError?
+    guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &policyError) else {
+      isAuthenticatingWithTouchID = false
+      showDesktopGateStatus("TOUCH ID IS NOT AVAILABLE ON THIS MAC.", allowRetry: true)
+      NSLog("CHAOTICA Touch ID unavailable: %@", policyError?.localizedDescription ?? "unknown error")
+      return
+    }
+
+    context.evaluatePolicy(
+      .deviceOwnerAuthenticationWithBiometrics,
+      localizedReason: "Open your private CHAOTICA workspace"
+    ) { [weak self] success, error in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        self.isAuthenticatingWithTouchID = false
+        guard success else {
+          self.showDesktopGateStatus("TOUCH ID DID NOT FINISH.", allowRetry: true)
+          NSLog("CHAOTICA Touch ID did not finish: %@", error?.localizedDescription ?? "unknown error")
+          return
+        }
+        self.pendingBootstrapToken = self.readBootstrapTokenFromKeychain()
+        self.desktopGateStatus.isHidden = true
+        self.touchIDRetryButton.isHidden = true
+        self.webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
+      }
+    }
+  }
+
+  private func showDesktopGateStatus(_ message: String, allowRetry: Bool) {
+    desktopGateStatus.stringValue = message
+    desktopGateStatus.isHidden = false
+    touchIDRetryButton.isHidden = !allowRetry
+  }
+
+  private func readBootstrapTokenFromKeychain() -> String? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: bootstrapKeychainService,
+      kSecAttrAccount as String: bootstrapKeychainAccount,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+          let data = item as? Data,
+          let token = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !token.isEmpty else { return nil }
+    return token
+  }
+
+  private func deleteBootstrapTokenFromKeychain() {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: bootstrapKeychainService,
+      kSecAttrAccount as String: bootstrapKeychainAccount,
+    ]
+    SecItemDelete(query as CFDictionary)
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -205,14 +309,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    if let token = pendingBootstrapToken {
+      establishTrustedDesktopSession(using: token)
+      return
+    }
+    verifyDesktopSessionAndReveal()
+  }
+
+  private func establishTrustedDesktopSession(using token: String) {
+    guard let tokenData = try? JSONEncoder().encode(token),
+          let tokenJSON = String(data: tokenData, encoding: .utf8) else {
+      showDesktopGateStatus("CHAOTICA COULD NOT READ THIS MAC'S SECURE PAIRING.", allowRetry: false)
+      return
+    }
+    let script = """
+      fetch('/api/chaotica-auth/trusted-device/native', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: \(tokenJSON) })
+      }).then(async response => ({ ok: response.ok, body: await response.json().catch(() => ({})) }))
+    """
+    webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        switch result {
+        case .success(let value):
+          let payload = value as? [String: Any]
+          guard payload?["ok"] as? Bool == true else {
+            self.showDesktopGateStatus("THIS MAC COULD NOT FINISH ITS SECURE PAIRING.", allowRetry: false)
+            return
+          }
+          self.deleteBootstrapTokenFromKeychain()
+          self.pendingBootstrapToken = nil
+          self.webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
+        case .failure(let error):
+          self.showDesktopGateStatus("THIS MAC COULD NOT FINISH ITS SECURE PAIRING.", allowRetry: false)
+          NSLog("CHAOTICA trusted desktop pairing failed: %@", error.localizedDescription)
+        }
+      }
+    }
+  }
+
+  private func verifyDesktopSessionAndReveal() {
+    let script = """
+      fetch('/api/chaotica-auth/session', { credentials: 'same-origin', cache: 'no-store' })
+        .then(response => response.json())
+        .then(payload => Boolean(payload.authorized))
+        .catch(() => false)
+    """
+    webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        if case .success(let value) = result, value as? Bool == true {
+          self.revealWebContentWhenOpeningSceneIsReady()
+        } else {
+          self.showDesktopGateStatus("THIS MAC NEEDS A NEW SECURE PAIRING.", allowRetry: false)
+        }
+      }
+    }
+  }
+
+  private func revealWebContentWhenOpeningSceneIsReady() {
     // The web page contains the same dormant gate as the native splash.  Once
     // navigation completes, reveal it directly instead of polling a CSS class
     // or image state that can change between deployments and trap the app on
     // its static safety frame.
-    revealWebContentWhenOpeningSceneIsReady()
-  }
-
-  private func revealWebContentWhenOpeningSceneIsReady() {
     guard !hasRevealedWebContent else { return }
     hasRevealedWebContent = true
 
