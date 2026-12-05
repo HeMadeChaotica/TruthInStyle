@@ -88,5 +88,8 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(desktop, /deviceOwnerAuthenticationWithBiometrics/);
   assert.match(desktop, /trusted-device\/native/);
   assert.match(desktop, /deleteBootstrapTokenFromKeychain/);
+  assert.match(desktop, /enterFullScreenThenLoadWebContent/);
+  assert.match(desktop, /THE TOUCH ID PROMPT CLOSED BEFORE IT FINISHED\. TRY AGAIN\./);
+  assert.match(desktop, /touchIDRetryButton\.layer\?\.backgroundColor/);
   assert.doesNotMatch(desktop, /COPY SAFARI LINK/);
 });

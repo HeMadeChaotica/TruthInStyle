@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     window.isOpaque = true
     window.backgroundColor = .black
     window.minSize = NSSize(width: 1024, height: 720)
+    window.isRestorable = false
     window.collectionBehavior.insert(.fullScreenPrimary)
     window.center()
 
@@ -93,8 +94,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     touchIDRetryButton = NSButton(title: "ENTER WITH TOUCH ID", target: self, action: #selector(retryTouchID))
     touchIDRetryButton.translatesAutoresizingMaskIntoConstraints = false
-    touchIDRetryButton.bezelStyle = .rounded
+    touchIDRetryButton.isBordered = false
     touchIDRetryButton.controlSize = .large
+    touchIDRetryButton.wantsLayer = true
+    touchIDRetryButton.layer?.backgroundColor = NSColor(calibratedRed: 0.54, green: 0.08, blue: 0.29, alpha: 0.92).cgColor
+    touchIDRetryButton.layer?.borderColor = NSColor(calibratedRed: 1.0, green: 0.76, blue: 0.86, alpha: 1.0).cgColor
+    touchIDRetryButton.layer?.borderWidth = 2
+    touchIDRetryButton.layer?.cornerRadius = 14
+    touchIDRetryButton.attributedTitle = NSAttributedString(
+      string: "ENTER WITH TOUCH ID",
+      attributes: [
+        .foregroundColor: NSColor.white,
+        .font: NSFont.systemFont(ofSize: 17, weight: .bold),
+      ]
+    )
     touchIDRetryButton.isHidden = true
     rootView.addSubview(touchIDRetryButton)
 
@@ -104,6 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       desktopGateStatus.widthAnchor.constraint(lessThanOrEqualTo: rootView.widthAnchor, multiplier: 0.72),
       touchIDRetryButton.centerXAnchor.constraint(equalTo: rootView.centerXAnchor),
       touchIDRetryButton.topAnchor.constraint(equalTo: desktopGateStatus.bottomAnchor, constant: 18),
+      touchIDRetryButton.widthAnchor.constraint(equalToConstant: 290),
+      touchIDRetryButton.heightAnchor.constraint(equalToConstant: 54),
     ])
 
     webView.frame = rootView.bounds
@@ -116,9 +131,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       self.window.makeKeyAndOrderFront(nil)
       self.window.orderFrontRegardless()
       NSApp.activate(ignoringOtherApps: true)
-      if !self.window.styleMask.contains(.fullScreen) {
-        self.window.toggleFullScreen(nil)
-      }
       self.ensureStaffCompanionIsRunning()
       self.authenticateDesktopWithTouchID()
     }
@@ -168,15 +180,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard let self else { return }
         self.isAuthenticatingWithTouchID = false
         guard success else {
-          self.showDesktopGateStatus("TOUCH ID DID NOT FINISH.", allowRetry: true)
-          NSLog("CHAOTICA Touch ID did not finish: %@", error?.localizedDescription ?? "unknown error")
+          self.showDesktopGateStatus(self.touchIDFailureMessage(for: error), allowRetry: true)
+          let nsError = error as NSError?
+          NSLog(
+            "CHAOTICA Touch ID did not finish. domain=%@ code=%ld description=%@",
+            nsError?.domain ?? "unknown",
+            nsError?.code ?? -1,
+            nsError?.localizedDescription ?? "unknown error"
+          )
           return
         }
         self.pendingBootstrapToken = self.readBootstrapTokenFromKeychain()
         self.desktopGateStatus.isHidden = true
         self.touchIDRetryButton.isHidden = true
-        self.webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
+        self.enterFullScreenThenLoadWebContent()
       }
+    }
+  }
+
+  private func touchIDFailureMessage(for error: Error?) -> String {
+    guard let laError = error as? LAError else { return "TOUCH ID DID NOT FINISH. TRY AGAIN." }
+    switch laError.code {
+    case .authenticationFailed:
+      return "TOUCH ID DID NOT RECOGNIZE THAT FINGER. TRY AGAIN."
+    case .biometryLockout:
+      return "TOUCH ID IS LOCKED. UNLOCK THIS MAC ONCE, THEN TRY AGAIN."
+    case .biometryNotAvailable, .biometryNotEnrolled:
+      return "TOUCH ID IS NOT READY IN MAC SETTINGS."
+    case .userCancel, .systemCancel, .appCancel:
+      return "THE TOUCH ID PROMPT CLOSED BEFORE IT FINISHED. TRY AGAIN."
+    default:
+      return "TOUCH ID DID NOT FINISH. TRY AGAIN."
+    }
+  }
+
+  private func enterFullScreenThenLoadWebContent() {
+    guard !window.styleMask.contains(.fullScreen) else {
+      webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
+      return
+    }
+    window.toggleFullScreen(nil)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+      guard let self else { return }
+      self.webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
     }
   }
 
