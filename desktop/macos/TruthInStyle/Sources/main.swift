@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   private var touchIDRetryButton: NSButton!
   private var hasRevealedWebContent = false
   private var isAuthenticatingWithTouchID = false
+  private var isEstablishingDesktopSession = false
   private var pendingBootstrapToken: String?
   private var pendingDeepLinkURL: URL?
   private let audioEngine = AVAudioEngine()
@@ -255,7 +256,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       kSecAttrService as String: bootstrapKeychainService,
       kSecAttrAccount as String: bootstrapKeychainAccount,
     ]
-    SecItemDelete(query as CFDictionary)
+    let status = SecItemDelete(query as CFDictionary)
+    if status != errSecSuccess && status != errSecItemNotFound {
+      NSLog("CHAOTICA could not remove the used desktop pairing from Keychain. status=%d", status)
+    }
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -362,16 +366,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    if let token = pendingBootstrapToken {
-      establishTrustedDesktopSession(using: token)
-      return
-    }
     verifyDesktopSessionAndReveal()
   }
 
   private func establishTrustedDesktopSession(using token: String) {
+    guard !isEstablishingDesktopSession else { return }
+    isEstablishingDesktopSession = true
     guard let tokenData = try? JSONEncoder().encode(token),
           let tokenJSON = String(data: tokenData, encoding: .utf8) else {
+      isEstablishingDesktopSession = false
       showDesktopGateStatus("CHAOTICA COULD NOT READ THIS MAC'S SECURE PAIRING.", allowRetry: false)
       return
     }
@@ -386,6 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
       DispatchQueue.main.async {
         guard let self else { return }
+        self.isEstablishingDesktopSession = false
         switch result {
         case .success(let value):
           let payload = value as? [String: Any]
@@ -418,7 +422,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       DispatchQueue.main.async {
         guard let self else { return }
         if case .success(let value) = result, value as? Bool == true {
+          self.deleteBootstrapTokenFromKeychain()
+          self.pendingBootstrapToken = nil
           self.revealWebContentWhenOpeningSceneIsReady()
+        } else if let token = self.pendingBootstrapToken {
+          self.establishTrustedDesktopSession(using: token)
         } else {
           self.showDesktopGateStatus("THIS MAC NEEDS A NEW SECURE PAIRING.", allowRetry: false)
         }

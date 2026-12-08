@@ -98,8 +98,12 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(desktop, /THE TOUCH ID PROMPT CLOSED BEFORE IT FINISHED\. TRY AGAIN\./);
   assert.match(desktop, /touchIDRetryButton\.layer\?\.backgroundColor/);
   assert.match(desktop, /private var pendingDeepLinkURL: URL\?/);
+  assert.match(desktop, /private var isEstablishingDesktopSession = false/);
   assert.match(desktop, /if hasRevealedWebContent/);
   assert.match(desktop, /if let destination = self\.pendingDeepLinkURL/);
+  assert.match(desktop, /self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil[\s\S]*self\.revealWebContentWhenOpeningSceneIsReady\(\)/);
+  assert.match(desktop, /else if let token = self\.pendingBootstrapToken[\s\S]*self\.establishTrustedDesktopSession\(using: token\)/);
+  assert.doesNotMatch(desktop, /didFinish navigation:[\s\S]{0,160}if let token = pendingBootstrapToken/);
   assert.doesNotMatch(desktop, /guard !isAuthenticatingWithTouchID, webView\.url == nil/);
   assert.doesNotMatch(desktop, /COPY SAFARI LINK/);
 });
