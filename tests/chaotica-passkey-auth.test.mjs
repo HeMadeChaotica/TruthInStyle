@@ -66,6 +66,22 @@ test('the browser passkey session is owner-verified before httpOnly cookies are 
   assert.match(middleware, /maxAge: TRUSTED_DEVICE_TTL_SECONDS/);
 });
 
+test('the long-lived desktop session refreshes before it is cleared', async () => {
+  const serverAuth = await readFile(new URL('../src/server/chaoticaSupabaseAuth.js', import.meta.url), 'utf8');
+  const sessionRoute = await readFile(new URL('../app/api/chaotica-auth/session/route.js', import.meta.url), 'utf8');
+
+  assert.match(serverAuth, /auth\/v1\/token\?grant_type=refresh_token/);
+  assert.match(serverAuth, /body: JSON\.stringify\(\{ refresh_token: cleanRefreshToken \}\)/);
+  assert.match(serverAuth, /const refreshToken = cookieStore\.get\(CHAOTICA_REFRESH_COOKIE\)\?\.value/);
+  assert.ok(
+    serverAuth.indexOf('const refreshed = await refreshChaoticaSupabaseSession(refreshToken)')
+      < serverAuth.indexOf('await clearChaoticaAuthCookies();\n    return refreshed;'),
+    'a paired Mac must exchange its refresh token before invalid cookies are cleared',
+  );
+  assert.match(serverAuth, /await setSessionCookies\(refreshedSession\)/);
+  assert.match(sessionRoute, /getChaoticaSession/);
+});
+
 test('a one-time owner bootstrap can pair the native Touch ID app without leaving a reusable bypass', async () => {
   const bootstrap = await readFile(new URL('../src/server/chaoticaTrustedDeviceBootstrap.js', import.meta.url), 'utf8');
   const route = await readFile(new URL('../app/api/chaotica-auth/trusted-device/native/route.js', import.meta.url), 'utf8');

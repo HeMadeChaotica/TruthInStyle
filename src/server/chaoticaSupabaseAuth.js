@@ -108,6 +108,38 @@ async function setSessionCookies(session) {
   cookieStore.delete(LEGACY_CHAOTICA_REFRESH_COOKIE);
 }
 
+async function refreshChaoticaSupabaseSession(refreshToken) {
+  const config = getSupabaseAuthConfig();
+  const cleanRefreshToken = cleanText(refreshToken);
+  if (!config.configured) return { ok: false, configured: false, status: 503, error: 'supabase_auth_not_configured' };
+  if (!cleanRefreshToken) return { ok: false, configured: true, status: 401, error: 'missing_supabase_session_refresh_token' };
+
+  const response = await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: {
+      apikey: config.anonKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ refresh_token: cleanRefreshToken }),
+    cache: 'no-store',
+  });
+  const refreshedSession = await parseJson(response);
+  if (!response.ok || !refreshedSession?.access_token) {
+    return {
+      ok: false,
+      configured: true,
+      status: response.status || 401,
+      ...getSupabaseFailure(refreshedSession, 'supabase_session_refresh_failed'),
+    };
+  }
+
+  const verified = await verifySupabaseAccessToken(refreshedSession.access_token);
+  if (!verified.ok) return verified;
+
+  await setSessionCookies(refreshedSession);
+  return { ...verified, authorization: 'refreshed_session' };
+}
+
 export async function establishChaoticaSupabaseSession({ accessToken, refreshToken, expiresIn } = {}) {
   const verified = await verifySupabaseAccessToken(cleanText(accessToken));
   if (!verified.ok) {
@@ -200,13 +232,27 @@ export async function getChaoticaSession() {
 
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(CHAOTICA_ACCESS_COOKIE)?.value;
+  const refreshToken = cookieStore.get(CHAOTICA_REFRESH_COOKIE)?.value;
   const legacyAccessToken = cookieStore.get(LEGACY_CHAOTICA_ACCESS_COOKIE)?.value;
-  if (!accessToken) {
-    if (legacyAccessToken) await clearChaoticaAuthCookies();
-    return { ok: false, configured: true, error: 'missing_supabase_session_access_token' };
+  const legacyRefreshToken = cookieStore.get(LEGACY_CHAOTICA_REFRESH_COOKIE)?.value;
+
+  if (accessToken) {
+    const verified = await verifySupabaseAccessToken(accessToken);
+    if (verified.ok) return verified;
   }
 
-  const verified = await verifySupabaseAccessToken(accessToken);
-  if (!verified.ok) await clearChaoticaAuthCookies();
-  return verified;
+  if (refreshToken) {
+    const refreshed = await refreshChaoticaSupabaseSession(refreshToken);
+    if (refreshed.ok) return refreshed;
+    await clearChaoticaAuthCookies();
+    return refreshed;
+  }
+
+  if (accessToken || legacyAccessToken || legacyRefreshToken) await clearChaoticaAuthCookies();
+  return {
+    ok: false,
+    configured: true,
+    status: 401,
+    error: accessToken ? 'invalid_supabase_session_access_token' : 'missing_supabase_session_access_token',
+  };
 }
