@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  clearChaoticaSupabaseCookies,
   establishChaoticaSupabaseSession,
   getSupabaseAuthConfig,
 } from './chaoticaSupabaseAuth';
@@ -40,20 +41,6 @@ export async function consumeTrustedDeviceBootstrap(token) {
     return { ok: false, status: 401, error: 'trusted_device_link_invalid_or_expired' };
   }
 
-  const claim = await fetch(
-    `${config.supabaseUrl}/rest/v1/chaotica_trusted_device_bootstraps?id=eq.${record.id}&used_at=is.null`,
-    {
-      method: 'PATCH',
-      headers: { ...adminHeaders, Prefer: 'return=representation' },
-      body: JSON.stringify({ used_at: new Date().toISOString() }),
-      cache: 'no-store',
-    },
-  );
-  const claimedRecords = await parseJson(claim);
-  if (!claim.ok || !Array.isArray(claimedRecords) || claimedRecords.length !== 1) {
-    return { ok: false, status: 401, error: 'trusted_device_link_already_used' };
-  }
-
   const generated = await fetch(`${config.supabaseUrl}/auth/v1/admin/generate_link`, {
     method: 'POST',
     headers: adminHeaders,
@@ -86,6 +73,21 @@ export async function consumeTrustedDeviceBootstrap(token) {
     expiresIn: session.expires_in,
   });
   if (!established.ok) return established;
+
+  const claim = await fetch(
+    `${config.supabaseUrl}/rest/v1/chaotica_trusted_device_bootstraps?id=eq.${record.id}&used_at=is.null`,
+    {
+      method: 'PATCH',
+      headers: { ...adminHeaders, Prefer: 'return=representation' },
+      body: JSON.stringify({ used_at: new Date().toISOString() }),
+      cache: 'no-store',
+    },
+  );
+  const claimedRecords = await parseJson(claim);
+  if (!claim.ok || !Array.isArray(claimedRecords) || claimedRecords.length !== 1) {
+    await clearChaoticaSupabaseCookies();
+    return { ok: false, status: 401, error: 'trusted_device_link_already_used' };
+  }
 
   return { ok: true, status: 200 };
 }

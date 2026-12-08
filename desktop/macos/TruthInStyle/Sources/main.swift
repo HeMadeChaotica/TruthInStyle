@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   private var hasRevealedWebContent = false
   private var isAuthenticatingWithTouchID = false
   private var pendingBootstrapToken: String?
+  private var pendingDeepLinkURL: URL?
   private let audioEngine = AVAudioEngine()
   private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
   private var recognitionTask: SFSpeechRecognitionTask?
@@ -157,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
 
   private func authenticateDesktopWithTouchID() {
-    guard !isAuthenticatingWithTouchID, webView.url == nil else { return }
+    guard !isAuthenticatingWithTouchID, !hasRevealedWebContent else { return }
     isAuthenticatingWithTouchID = true
     desktopGateStatus.isHidden = true
     touchIDRetryButton.isHidden = true
@@ -330,9 +331,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var destinationParts = URLComponents(string: "https://www.tellnolies.app/\(route)")!
     destinationParts.queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
     guard let destination = destinationParts.url else { return }
-    webView.load(URLRequest(url: destination))
+    pendingDeepLinkURL = destination
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+    if hasRevealedWebContent {
+      pendingDeepLinkURL = nil
+      webView.load(URLRequest(url: destination))
+    } else if !isAuthenticatingWithTouchID {
+      authenticateDesktopWithTouchID()
+    }
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -383,7 +390,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case .success(let value):
           let payload = value as? [String: Any]
           guard payload?["ok"] as? Bool == true else {
-            self.showDesktopGateStatus("THIS MAC COULD NOT FINISH ITS SECURE PAIRING.", allowRetry: false)
+            let body = payload?["body"] as? [String: Any]
+            let reason = body?["error"] as? String ?? "unknown"
+            self.showDesktopGateStatus("THIS MAC NEEDS A FRESH SECURE PAIRING.", allowRetry: false)
+            NSLog("CHAOTICA trusted desktop pairing rejected: %@", reason)
             return
           }
           self.deleteBootstrapTokenFromKeychain()
@@ -432,6 +442,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       self.openingSplashView.animator().alphaValue = 0
     } completionHandler: {
       self.openingSplashView.removeFromSuperview()
+      if let destination = self.pendingDeepLinkURL {
+        self.pendingDeepLinkURL = nil
+        self.webView.load(URLRequest(url: destination, cachePolicy: .reloadIgnoringLocalCacheData))
+      }
     }
   }
 

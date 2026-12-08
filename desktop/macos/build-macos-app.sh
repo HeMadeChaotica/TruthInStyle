@@ -57,8 +57,8 @@ cp "$DESKTOP_ROOT/TruthInStyle/Resources/CHAOTICA.icns" "$STAFF_BUNDLE/Contents/
 cp "$DESKTOP_ROOT/ChaoticaShrine/Resources/HopewoodLifeStaff-v2.png" "$STAFF_BUNDLE/Contents/Resources/HopewoodLifeStaff-v2.png"
 sign_bundle "$STAFF_BUNDLE"
 
-COPYFILE_DISABLE=1 ditto -c -k --keepParent "$APP_BUNDLE" "$ZIP_PATH"
-COPYFILE_DISABLE=1 ditto -c -k --keepParent "$STAFF_BUNDLE" "$STAFF_ZIP_PATH"
+COPYFILE_DISABLE=1 ditto -c -k --norsrc --noextattr --keepParent "$APP_BUNDLE" "$ZIP_PATH"
+COPYFILE_DISABLE=1 ditto -c -k --norsrc --noextattr --keepParent "$STAFF_BUNDLE" "$STAFF_ZIP_PATH"
 
 echo "Packaged: $ZIP_PATH"
 echo "Packaged: $STAFF_ZIP_PATH"

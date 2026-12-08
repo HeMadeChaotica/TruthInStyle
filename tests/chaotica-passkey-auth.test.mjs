@@ -80,6 +80,12 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(bootstrap, /Prefer: 'return=representation'/);
   assert.match(bootstrap, /claimedRecords\.length !== 1/);
   assert.match(bootstrap, /used_at: new Date\(\)\.toISOString\(\)/);
+  assert.ok(
+    bootstrap.indexOf('const established = await establishChaoticaSupabaseSession')
+      < bootstrap.indexOf('const claim = await fetch'),
+    'the one-time pairing must not be consumed before the owner session is successfully established',
+  );
+  assert.match(bootstrap, /await clearChaoticaSupabaseCookies\(\)/);
   assert.match(route, /Referrer-Policy', 'no-referrer'/);
   assert.match(route, /export async function POST/);
   assert.match(route, /origin_not_allowed/);
@@ -91,5 +97,9 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(desktop, /enterFullScreenThenLoadWebContent/);
   assert.match(desktop, /THE TOUCH ID PROMPT CLOSED BEFORE IT FINISHED\. TRY AGAIN\./);
   assert.match(desktop, /touchIDRetryButton\.layer\?\.backgroundColor/);
+  assert.match(desktop, /private var pendingDeepLinkURL: URL\?/);
+  assert.match(desktop, /if hasRevealedWebContent/);
+  assert.match(desktop, /if let destination = self\.pendingDeepLinkURL/);
+  assert.doesNotMatch(desktop, /guard !isAuthenticatingWithTouchID, webView\.url == nil/);
   assert.doesNotMatch(desktop, /COPY SAFARI LINK/);
 });
