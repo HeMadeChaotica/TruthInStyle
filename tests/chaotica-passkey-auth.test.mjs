@@ -123,7 +123,12 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(desktop, /if let destination = self\.pendingDeepLinkURL/);
   assert.match(desktop, /self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil[\s\S]*self\.revealWebContentWhenOpeningSceneIsReady\(\)/);
   assert.match(desktop, /else if let token = self\.pendingBootstrapToken[\s\S]*self\.establishTrustedDesktopSession\(using: token\)/);
-  assert.match(desktop, /guard payload\?\["ok"\] as\? Bool == true else \{[\s\S]*self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil/);
+  assert.match(desktop, /return fetch\('\/api\/chaotica-auth\/trusted-device\/native'/);
+  assert.match(desktop, /return response\.ok \? 'paired' : `rejected:/);
+  assert.match(desktop, /guard let outcome = value as\? String, outcome == "paired" else \{[\s\S]*self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil/);
+  assert.match(desktop, /return fetch\('\/api\/chaotica-auth\/session'/);
+  assert.match(desktop, /value as\? String == "authorized"/);
+  assert.doesNotMatch(desktop, /let payload = value as\? \[String: Any\]/);
   assert.doesNotMatch(desktop, /didFinish navigation:[\s\S]{0,160}if let token = pendingBootstrapToken/);
   assert.doesNotMatch(desktop, /guard !isAuthenticatingWithTouchID, webView\.url == nil/);
   assert.doesNotMatch(desktop, /COPY SAFARI LINK/);

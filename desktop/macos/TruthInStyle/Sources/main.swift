@@ -414,12 +414,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       return
     }
     let script = """
-      fetch('/api/chaotica-auth/trusted-device/native', {
+      return fetch('/api/chaotica-auth/trusted-device/native', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: \(tokenJSON) })
-      }).then(async response => ({ ok: response.ok, body: await response.json().catch(() => ({})) }))
+      }).then(async response => {
+        const body = await response.json().catch(() => ({}));
+        return response.ok ? 'paired' : `rejected:${body.error || 'unknown'}`;
+      })
     """
     webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
       DispatchQueue.main.async {
@@ -427,10 +430,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         self.isEstablishingDesktopSession = false
         switch result {
         case .success(let value):
-          let payload = value as? [String: Any]
-          guard payload?["ok"] as? Bool == true else {
-            let body = payload?["body"] as? [String: Any]
-            let reason = body?["error"] as? String ?? "unknown"
+          guard let outcome = value as? String, outcome == "paired" else {
+            let reason = (value as? String)?.replacingOccurrences(of: "rejected:", with: "") ?? "missing_webkit_result"
             self.deleteBootstrapTokenFromKeychain()
             self.pendingBootstrapToken = nil
             self.showDesktopGateStatus("THIS MAC NEEDS A FRESH SECURE PAIRING.", allowRetry: false)
@@ -450,15 +451,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
   private func verifyDesktopSessionAndReveal() {
     let script = """
-      fetch('/api/chaotica-auth/session', { credentials: 'same-origin', cache: 'no-store' })
+      return fetch('/api/chaotica-auth/session', { credentials: 'same-origin', cache: 'no-store' })
         .then(response => response.json())
-        .then(payload => Boolean(payload.authorized))
-        .catch(() => false)
+        .then(payload => payload.authorized === true ? 'authorized' : 'unauthorized')
+        .catch(() => 'unreachable')
     """
     webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
       DispatchQueue.main.async {
         guard let self else { return }
-        if case .success(let value) = result, value as? Bool == true {
+        if case .success(let value) = result, value as? String == "authorized" {
           self.deleteBootstrapTokenFromKeychain()
           self.pendingBootstrapToken = nil
           self.revealWebContentWhenOpeningSceneIsReady()
