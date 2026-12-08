@@ -115,10 +115,15 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(desktop, /touchIDRetryButton\.layer\?\.backgroundColor/);
   assert.match(desktop, /private var pendingDeepLinkURL: URL\?/);
   assert.match(desktop, /private var isEstablishingDesktopSession = false/);
+  assert.match(desktop, /--install-pairing-token-file/);
+  assert.match(desktop, /SecItemUpdate\(query as CFDictionary, update as CFDictionary\)/);
+  assert.match(desktop, /kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly/);
+  assert.match(desktop, /FileManager\.default\.removeItem\(at: tokenURL\)/);
   assert.match(desktop, /if hasRevealedWebContent/);
   assert.match(desktop, /if let destination = self\.pendingDeepLinkURL/);
   assert.match(desktop, /self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil[\s\S]*self\.revealWebContentWhenOpeningSceneIsReady\(\)/);
   assert.match(desktop, /else if let token = self\.pendingBootstrapToken[\s\S]*self\.establishTrustedDesktopSession\(using: token\)/);
+  assert.match(desktop, /guard payload\?\["ok"\] as\? Bool == true else \{[\s\S]*self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil/);
   assert.doesNotMatch(desktop, /didFinish navigation:[\s\S]{0,160}if let token = pendingBootstrapToken/);
   assert.doesNotMatch(desktop, /guard !isAuthenticatingWithTouchID, webView\.url == nil/);
   assert.doesNotMatch(desktop, /COPY SAFARI LINK/);

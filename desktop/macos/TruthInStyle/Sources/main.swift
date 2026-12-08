@@ -3,10 +3,45 @@ import WebKit
 import Speech
 import LocalAuthentication
 import Security
+import Darwin
 
 private let chaoticaURL = URL(string: "https://www.tellnolies.app/")!
 private let bootstrapKeychainService = "app.chaotica.desktop.trusted-device-bootstrap"
 private let bootstrapKeychainAccount = "owner"
+
+private func installBootstrapTokenFromCommandLineIfRequested() -> Int32? {
+  let arguments = CommandLine.arguments
+  guard let flagIndex = arguments.firstIndex(of: "--install-pairing-token-file") else { return nil }
+  guard arguments.indices.contains(flagIndex + 1) else { return 64 }
+
+  let tokenURL = URL(fileURLWithPath: arguments[flagIndex + 1]).resolvingSymlinksInPath()
+  guard let attributes = try? FileManager.default.attributesOfItem(atPath: tokenURL.path),
+        let ownerID = attributes[.ownerAccountID] as? NSNumber,
+        ownerID.uint32Value == geteuid(),
+        let permissions = attributes[.posixPermissions] as? NSNumber,
+        permissions.intValue & 0o077 == 0,
+        let tokenData = try? Data(contentsOf: tokenURL, options: .mappedIfSafe),
+        tokenData.count <= 512,
+        let token = String(data: tokenData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !token.isEmpty else { return 65 }
+
+  let query: [String: Any] = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: bootstrapKeychainService,
+    kSecAttrAccount as String: bootstrapKeychainAccount,
+  ]
+  let update: [String: Any] = [kSecValueData as String: Data(token.utf8)]
+  var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+  if status == errSecItemNotFound {
+    var addition = query
+    addition[kSecValueData as String] = Data(token.utf8)
+    addition[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    status = SecItemAdd(addition as CFDictionary, nil)
+  }
+  guard status == errSecSuccess else { return status }
+  try? FileManager.default.removeItem(at: tokenURL)
+  return 0
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
   private var window: NSWindow!
@@ -396,6 +431,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           guard payload?["ok"] as? Bool == true else {
             let body = payload?["body"] as? [String: Any]
             let reason = body?["error"] as? String ?? "unknown"
+            self.deleteBootstrapTokenFromKeychain()
+            self.pendingBootstrapToken = nil
             self.showDesktopGateStatus("THIS MAC NEEDS A FRESH SECURE PAIRING.", allowRetry: false)
             NSLog("CHAOTICA trusted desktop pairing rejected: %@", reason)
             return
@@ -627,6 +664,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
     decisionHandler(.grant)
   }
+}
+
+if let pairingInstallStatus = installBootstrapTokenFromCommandLineIfRequested() {
+  exit(pairingInstallStatus)
 }
 
 let app = NSApplication.shared
