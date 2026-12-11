@@ -7,7 +7,9 @@ test('CHAOTICA opens directly with its registered passkey', async () => {
   const passkey = await readFile(new URL('../components/opening/ChaoticaPasskeyPlaque.jsx', import.meta.url), 'utf8');
   const passkeyClient = await readFile(new URL('../src/client/chaoticaPasskeyClient.js', import.meta.url), 'utf8');
 
-  assert.match(gate, /payload\.authorized[\s\S]*setPhase\('opening'\)[\s\S]*setPhase\('passkey'\)/);
+  assert.match(gate, /payload\.authorized[\s\S]*setReleaseRequested\(true\)[\s\S]*setPhase\('passkey'\)/);
+  assert.match(gate, /releaseRequested \|\| !openingSceneReady/);
+  assert.match(gate, /onLoad=\{scene === 'opening' \? \(\) => setOpeningSceneReady\(true\)/);
   assert.match(gate, /window\.ChaoticaNativeDesktop/);
   assert.match(gate, /TOUCH ID IS TRUE\. CHAOTICA IS OPENING\./);
   assert.doesNotMatch(gate, /TOUCH ID IS TRUE\. SPEAK THE OATH\./);

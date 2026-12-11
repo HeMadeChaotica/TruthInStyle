@@ -28,6 +28,8 @@ export default function ChaoticaOpeningGate() {
   const phaseRef = useRef('password');
   const acceptedRef = useRef(false);
   const [phase, setPhase] = useState('password');
+  const [openingSceneReady, setOpeningSceneReady] = useState(false);
+  const [releaseRequested, setReleaseRequested] = useState(false);
   const [heardOath, setHeardOath] = useState('');
   const [message, setMessage] = useState('');
   const [speechSupported, setSpeechSupported] = useState(false);
@@ -56,9 +58,8 @@ export default function ChaoticaOpeningGate() {
       const payload = await response.json().catch(() => ({}));
       if (cancelled) return;
       if (payload.authorized) {
-        window.sessionStorage.setItem(GATE_RELEASE_KEY, 'true');
-        setMessage('TOUCH ID IS TRUE. CHAOTICA IS OPENING.');
-        setPhase('opening');
+        setMessage('TOUCH ID IS TRUE. PREPARING CHAOTICA.');
+        setReleaseRequested(true);
       } else {
         setPhase('passkey');
       }
@@ -66,6 +67,13 @@ export default function ChaoticaOpeningGate() {
     inspectGate();
     return () => { cancelled = true; };
   }, [router]);
+
+  useEffect(() => {
+    if (!releaseRequested || !openingSceneReady) return;
+    window.sessionStorage.setItem(GATE_RELEASE_KEY, 'true');
+    setMessage('TOUCH ID IS TRUE. CHAOTICA IS OPENING.');
+    setPhase('opening');
+  }, [openingSceneReady, releaseRequested]);
 
   useEffect(() => () => {
     recognitionRef.current?.stop?.();
@@ -203,15 +211,15 @@ export default function ChaoticaOpeningGate() {
             src={source}
             alt=""
             draggable={false}
+            onLoad={scene === 'opening' ? () => setOpeningSceneReady(true) : undefined}
           />
         ))}
       </div>
       {phase === 'passkey' ? (
         <ChaoticaPasskeyPlaque
           onAuthorized={() => {
-            window.sessionStorage.setItem(GATE_RELEASE_KEY, 'true');
-            setMessage('TOUCH ID IS TRUE. CHAOTICA IS OPENING.');
-            setPhase('opening');
+            setMessage('TOUCH ID IS TRUE. PREPARING CHAOTICA.');
+            setReleaseRequested(true);
           }}
         />
       ) : null}
