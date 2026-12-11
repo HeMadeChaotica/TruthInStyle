@@ -46,7 +46,7 @@ export default function ChaoticaOpeningGate() {
   }, []);
 
   useEffect(() => {
-    if (window.sessionStorage.getItem(GATE_RELEASE_KEY) === 'true') {
+    if (window.sessionStorage.getItem(GATE_RELEASE_KEY) === 'true' && !window.ChaoticaNativeDesktop) {
       router.replace('/the-assurer');
       return undefined;
     }
@@ -55,7 +55,13 @@ export default function ChaoticaOpeningGate() {
       const response = await fetch('/api/chaotica-auth/session', { cache: 'no-store' });
       const payload = await response.json().catch(() => ({}));
       if (cancelled) return;
-      setPhase(payload.authorized ? 'oath' : 'passkey');
+      if (payload.authorized) {
+        window.sessionStorage.setItem(GATE_RELEASE_KEY, 'true');
+        setMessage('TOUCH ID IS TRUE. CHAOTICA IS OPENING.');
+        setPhase('opening');
+      } else {
+        setPhase('passkey');
+      }
     };
     inspectGate();
     return () => { cancelled = true; };
@@ -203,8 +209,9 @@ export default function ChaoticaOpeningGate() {
       {phase === 'passkey' ? (
         <ChaoticaPasskeyPlaque
           onAuthorized={() => {
-            setMessage('TOUCH ID IS TRUE. SPEAK THE OATH.');
-            setPhase('oath');
+            window.sessionStorage.setItem(GATE_RELEASE_KEY, 'true');
+            setMessage('TOUCH ID IS TRUE. CHAOTICA IS OPENING.');
+            setPhase('opening');
           }}
         />
       ) : null}

@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     configuration.userContentController.add(self, name: "chaoticaReminders")
     configuration.userContentController.addUserScript(WKUserScript(
       source: """
+        window.ChaoticaNativeDesktop = true;
         window.ChaoticaNativeSpeech = Object.freeze({
           start: () => window.webkit?.messageHandlers?.chaoticaSpeech?.postMessage({ action: 'start' }),
           stop: () => window.webkit?.messageHandlers?.chaoticaSpeech?.postMessage({ action: 'stop' })

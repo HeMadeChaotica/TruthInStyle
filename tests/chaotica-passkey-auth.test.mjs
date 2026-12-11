@@ -7,7 +7,10 @@ test('CHAOTICA opens directly with its registered passkey', async () => {
   const passkey = await readFile(new URL('../components/opening/ChaoticaPasskeyPlaque.jsx', import.meta.url), 'utf8');
   const passkeyClient = await readFile(new URL('../src/client/chaoticaPasskeyClient.js', import.meta.url), 'utf8');
 
-  assert.match(gate, /setPhase\(payload\.authorized \? 'oath' : 'passkey'\)/);
+  assert.match(gate, /payload\.authorized[\s\S]*setPhase\('opening'\)[\s\S]*setPhase\('passkey'\)/);
+  assert.match(gate, /window\.ChaoticaNativeDesktop/);
+  assert.match(gate, /TOUCH ID IS TRUE\. CHAOTICA IS OPENING\./);
+  assert.doesNotMatch(gate, /TOUCH ID IS TRUE\. SPEAK THE OATH\./);
   assert.match(gate, /<ChaoticaPasskeyPlaque/);
   assert.match(passkey, /preparePasskeyAuthentication\(\)/);
   assert.match(passkey, /completePreparedPasskeyAuthentication\(request\)/);
@@ -108,6 +111,7 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(route, /authorization: 'native_touch_id'/);
   assert.doesNotMatch(route, /password|email/i);
   assert.match(desktop, /deviceOwnerAuthenticationWithBiometrics/);
+  assert.match(desktop, /window\.ChaoticaNativeDesktop = true/);
   assert.match(desktop, /trusted-device\/native/);
   assert.match(desktop, /deleteBootstrapTokenFromKeychain/);
   assert.match(desktop, /enterFullScreenThenLoadWebContent/);
