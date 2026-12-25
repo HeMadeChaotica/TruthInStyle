@@ -603,8 +603,8 @@ export default function TheAssurerSection() {
   const [wordVerification, setWordVerification] = useState({ verified: Boolean(defaultDailyWord.definition), source: defaultDailyWord.source || '' });
   const [assuredThoughts, setAssuredThoughts] = useState('');
   const [pennyQuestions, setPennyQuestions] = useState([]);
-  const [storageLoaded, setStorageLoaded] = useState(false);
-  const loadedStorageDateRef = useRef('');
+  const [loadedStorageDate, setLoadedStorageDate] = useState('');
+  const storageLoaded = loadedStorageDate === storageDate;
   const [macroMirror, setMacroMirror] = useState(ASSURER_MACRO_FALLBACK_MIRROR);
   const [daEaterMeals, setDaEaterMeals] = useState(EMPTY_DA_EATER_MEAL_LOG);
   const [rememberMeMomentMirror, setRememberMeMomentMirror] = useState(EMPTY_REMEMBER_ME_MOMENT_MIRROR);
@@ -632,8 +632,6 @@ export default function TheAssurerSection() {
   }, []);
 
   useEffect(() => {
-    loadedStorageDateRef.current = '';
-    setStorageLoaded(false);
     setTitleOfDay('');
     setMood('');
     setEra('');
@@ -688,8 +686,7 @@ export default function TheAssurerSection() {
       setPennyQuestions(createDailyPennyQuestions());
       // Keep the blank title and deterministic daily word when local storage is unavailable.
     } finally {
-      loadedStorageDateRef.current = storageDate;
-      setStorageLoaded(true);
+      setLoadedStorageDate(storageDate);
     }
   }, [defaultDailyWord, storageDate]);
 
@@ -706,7 +703,7 @@ export default function TheAssurerSection() {
   }, [wordOfDay]);
 
   useEffect(() => {
-    if (!storageLoaded || loadedStorageDateRef.current !== storageDate) {
+    if (!storageLoaded) {
       return;
     }
 
@@ -773,7 +770,7 @@ export default function TheAssurerSection() {
   }, [storageDate]);
 
   useEffect(() => {
-    if (!storageLoaded || loadedStorageDateRef.current !== storageDate) {
+    if (!storageLoaded) {
       return;
     }
 
@@ -1102,7 +1099,7 @@ export default function TheAssurerSection() {
   ]);
 
   useEffect(() => {
-    if (!storageLoaded || loadedStorageDateRef.current !== storageDate) {
+    if (!storageLoaded) {
       return;
     }
 

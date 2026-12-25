@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import ControlPanelOverlay from './ControlPanelOverlay';
 import CloudStateBridge from './CloudStateBridge';
 import NativeReminderBridge from './NativeReminderBridge';
+import HaKeemCompletionBridge from './HaKeemCompletionBridge';
 import { flushAllPendingSaves } from '../../lib/state/autosaveRegistry';
 
 const ROUTE_BY_KEY = {
@@ -66,6 +67,7 @@ export default function AppShell({ children }) {
     <div style={{ height: '100%' }}>
       <CloudStateBridge />
       <NativeReminderBridge />
+      <HaKeemCompletionBridge />
       {children}
       {!isOpening ? (
         <ControlPanelOverlay

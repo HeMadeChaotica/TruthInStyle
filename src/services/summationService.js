@@ -207,13 +207,26 @@ function normalizeDateKeys(dateKeys) {
 }
 
 
+function followsToday(stored) {
+  if (!stored?.sourceDate || stored.mode === 'today') return true;
+  if (stored.mode === 'backfill' || !stored.updatedAt) return false;
+  const selectedAt = new Date(stored.updatedAt);
+  return !Number.isNaN(selectedAt.getTime()) && stored.sourceDate === getLocalDateKey(selectedAt);
+}
+
+export function getSelectedSummationDate(today = new Date()) {
+  const stored = hasStorage() ? safeJsonParse(window.localStorage.getItem(SUMMATION_ACTIVE_DAY_KEY), null) : null;
+  return followsToday(stored) ? today : parseSourceDate(stored.sourceDate) || today;
+}
+
 export function getStoredSummationActiveDay(fallbackDate = new Date()) {
   if (!hasStorage()) {
     const sourceDate = getLocalDateKey(fallbackDate);
     return { sourceDate, displayDate: formatDisplayDate(fallbackDate), dayOfWeek: dayOfWeek(fallbackDate), dayIdentity: resolveDayIdentityClump({ sourceDate }, { createdAt: new Date().toISOString() }) };
   }
   const stored = safeJsonParse(window.localStorage.getItem(SUMMATION_ACTIVE_DAY_KEY), null);
-  if (stored?.sourceDate) {
+  const today = new Date();
+  if (stored?.sourceDate && (!followsToday(stored) || stored.sourceDate === getLocalDateKey(today))) {
     const migrationApplied = window.localStorage.getItem(PERSONAL_DAILY_RESET_MIGRATION_KEY) === PERSONAL_DAILY_RESET_VERSION;
     if (!migrationApplied) {
       const dailyReset = resetPersonalDailyDraftForDate(stored.sourceDate, { reason: 'legacy-rollover-repair' });
@@ -229,16 +242,14 @@ export function getStoredSummationActiveDay(fallbackDate = new Date()) {
     return stored;
   }
   window.localStorage.setItem(PERSONAL_DAILY_RESET_MIGRATION_KEY, PERSONAL_DAILY_RESET_VERSION);
-  const sourceDate = getLocalDateKey(fallbackDate);
-  return { sourceDate, displayDate: formatDisplayDate(fallbackDate), dayOfWeek: dayOfWeek(fallbackDate), dayIdentity: resolveDayIdentityClump({ sourceDate }, { createdAt: new Date().toISOString() }) };
+  const activeDate = stored?.sourceDate ? today : fallbackDate;
+  const sourceDate = getLocalDateKey(activeDate);
+  return { sourceDate, displayDate: formatDisplayDate(activeDate), dayOfWeek: dayOfWeek(activeDate), dayIdentity: resolveDayIdentityClump({ sourceDate }, { createdAt: new Date().toISOString() }) };
 }
 
 
 export async function resolveSummationActiveDay(dateOverride = null) {
-  const baseDate = dateOverride ? (dateOverride instanceof Date ? dateOverride : new Date(dateOverride)) : null;
-  const stored = !baseDate && hasStorage() ? safeJsonParse(window.localStorage.getItem(SUMMATION_ACTIVE_DAY_KEY), null) : null;
-  const sourceDate = baseDate ? getLocalDateKey(baseDate) : stored?.sourceDate;
-  const activeDate = sourceDate ? new Date(`${sourceDate}T00:00:00`) : new Date();
+  const activeDate = dateOverride ? parseSourceDate(dateOverride) || new Date(dateOverride) : getSelectedSummationDate();
   if (Number.isNaN(activeDate.getTime())) return null;
   const dayPayload = await readAssurerDayForSummation(activeDate).catch(() => null);
   const display = dayPayload?.displayDate || formatDisplayDate(activeDate);
@@ -264,6 +275,7 @@ export function setStoredSummationActiveDay(date = new Date(), options = {}) {
   const dayIdentity = resolveDayIdentityClump({ sourceDate: getLocalDateKey(activeDate) }, { updatedAt });
   const payload = {
     sourceDate: dayIdentity.sourceDate,
+    mode: dayIdentity.sourceDate === getLocalDateKey(new Date()) ? 'today' : 'backfill',
     displayDate: dayIdentity.displayDate,
     dayOfWeek: dayIdentity.dayOfWeek,
     dayIdentity,

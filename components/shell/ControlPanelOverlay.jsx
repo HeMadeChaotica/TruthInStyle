@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CONTROL_GLYPHS as RAIL_ITEMS } from '../../lib/routes/controlGlyphs';
 import ControlGlyph from '../shared/ControlGlyph';
-import { createDayCapsulePayloadFromActiveDay, createSummationDraftFromAssurerDay, getChaoticaDayNumber, getStoredSummationActiveDay, isSummationSketchSealable, readAssurerDayForSummation, resolveSummationActiveDay, sealCurrentDayCapsuleToHopewood, setStoredSummationActiveDay, SUMMATION_ACTIVE_DAY_CHANGED_EVENT } from '../../src/services/summationService';
+import { createDayCapsulePayloadFromActiveDay, createSummationDraftFromAssurerDay, getChaoticaDayNumber, getSelectedSummationDate, getStoredSummationActiveDay, isSummationSketchSealable, readAssurerDayForSummation, resolveSummationActiveDay, sealCurrentDayCapsuleToHopewood, setStoredSummationActiveDay, SUMMATION_ACTIVE_DAY_CHANGED_EVENT } from '../../src/services/summationService';
 import { fetchHopewoodSummationArchive, findHopewoodSummationByDate, getHopewoodRecordDate } from '../../src/services/hopewoodService';
 
 const DRAFT_EVENT_NAME = 'truthinstyle-summation-draft';
@@ -179,6 +179,24 @@ export default function ControlPanelOverlay({ isOpen = false, onOpen, onClose, o
     setDraftDatePickerValue(localDateKey(initialDate));
   }, []);
 
+  useEffect(() => {
+    const refreshActiveDay = () => {
+      const sourceDate = localDateKey(getSelectedSummationDate());
+      if (sourceDate === localDateKey(activeDate)) return;
+      window.dispatchEvent(new CustomEvent(SUMMATION_ACTIVE_DAY_CHANGED_EVENT, { detail: { sourceDate } }));
+    };
+    const timer = window.setInterval(refreshActiveDay, 15_000);
+    window.addEventListener('focus', refreshActiveDay);
+    window.addEventListener('truthinstyle-cloud-state-hydrated', refreshActiveDay);
+    window.addEventListener('storage', refreshActiveDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshActiveDay);
+      window.removeEventListener('truthinstyle-cloud-state-hydrated', refreshActiveDay);
+      window.removeEventListener('storage', refreshActiveDay);
+    };
+  }, [activeDate]);
+
   const updateDayPanelPosition = useCallback(() => {
     const button = eyeButtonRef.current;
     if (!button || typeof window === 'undefined') return;
@@ -234,8 +252,8 @@ export default function ControlPanelOverlay({ isOpen = false, onOpen, onClose, o
     setStatus('ACTIVE DAY UNCHANGED');
   };
 
-  const applyDayChange = () => {
-    const parsed = parseDisplayDate(draftDateText);
+  const applyDayChange = (date = draftDateText) => {
+    const parsed = date instanceof Date ? date : parseDisplayDate(date);
     if (!parsed) {
       setStatus('USE MM/DD/YYYY');
       return;
@@ -386,7 +404,8 @@ export default function ControlPanelOverlay({ isOpen = false, onOpen, onClose, o
               />
             </label>
             <div className="tis-day-popover-actions">
-              <button type="button" onClick={applyDayChange}>APPLY DAY</button>
+              <button type="button" onClick={() => applyDayChange()}>APPLY DAY</button>
+              <button type="button" onClick={() => applyDayChange(new Date())}>TODAY</button>
               <button type="button" onClick={cancelDayChange}>CANCEL</button>
             </div>
             {status ? <span aria-live="polite">{status}</span> : null}

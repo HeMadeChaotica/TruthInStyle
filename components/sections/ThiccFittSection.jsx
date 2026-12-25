@@ -109,8 +109,8 @@ export default function ThiccFittSection() {
   const yesNoOptions = useClockItOptions(CLOCK_IT_KEYS.yesNo);
   const [activeDayKey, setActiveDayKey] = useState(() => getStoredSummationActiveDay().sourceDate || todayKey());
   const [state, setState] = useState(() => createInitialState(activeDayKey));
-  const [storageHydrated, setStorageHydrated] = useState(false);
-  const loadedDayRef = useRef('');
+  const [loadedDay, setLoadedDay] = useState('');
+  const storageHydrated = loadedDay === activeDayKey;
   const [dailyQuote, setDailyQuote] = useState(optionRegistry.thiccFitt.quoteOfDay[0]);
   const [twerkSauce, setTwerkSauce] = useState(null);
   const twerkSauceStorageKey = `${TWERK_SAUCE_STORAGE_KEY}:${activeDayKey}`;
@@ -137,8 +137,6 @@ export default function ThiccFittSection() {
   }, []);
 
   useEffect(() => {
-    loadedDayRef.current = '';
-    setStorageHydrated(false);
     try {
       const days = JSON.parse(localStorage.getItem(DAYS_STORAGE_KEY) || '{}');
       const weeks = JSON.parse(localStorage.getItem(WEEKS_STORAGE_KEY) || '{}');
@@ -194,12 +192,11 @@ export default function ThiccFittSection() {
     } catch {
       // keep default state
     } finally {
-      loadedDayRef.current = activeDayKey;
-      setStorageHydrated(true);
+      setLoadedDay(activeDayKey);
     }
   }, [activeDate, activeDayKey, todayDay]);
   useEffect(() => {
-    if (!storageHydrated || loadedDayRef.current !== activeDayKey) return;
+    if (!storageHydrated) return;
     const days = JSON.parse(localStorage.getItem(DAYS_STORAGE_KEY) || '{}');
     days[activeDayKey] = { ...state, date: activeDayKey, dailySleep: dailySleepSignal };
     localStorage.setItem(DAYS_STORAGE_KEY, JSON.stringify(days));
@@ -274,7 +271,7 @@ export default function ThiccFittSection() {
   }, [activeDayKey, quoteOptions]);
 
   useEffect(() => {
-    if (!storageHydrated || loadedDayRef.current !== activeDayKey) return;
+    if (!storageHydrated) return;
     publishThiccFittSessionProof({
       date: activeDayKey, trainingTopValues: state.control, gym: state.control.gymLocation, arrival: state.control.arrivalTime, workoutLength: state.control.workoutLength, seasonPhase: state.control.seasonPhase, sorenessRecovery: state.control.sorenessRecovery, prepStatus: state.control.prepStatus, exerciseLogRows: state.exerciseRows, coreAbFinisher: state.core, cardio: state.cardio, vault: state.vault, vaultRows: state.vaultRows, bodyGrowthSummary: state.body, weeklyTrackers: state.weeklyTrackers, dailySleep: dailySleepSignal, sleepSignal: dailySleepSignal, sleep_start: dailySleepSignal.sleep_start, wake_time: dailySleepSignal.wake_time, sleep_total: dailySleepSignal.sleep_total, sleep_quality: dailySleepSignal.sleep_quality, sleep_notes: dailySleepSignal.sleep_notes, soHowYouDoinSelectedOption: state.soHowYouDoin, soHowYouDoinNotes: state.soHowYouDoinNotes, sessionPhoto: state.photo.progressPhotoRef, completed: state.sessionCompleted
     });
