@@ -7,9 +7,13 @@ test('CHAOTICA opens directly with its registered passkey', async () => {
   const passkey = await readFile(new URL('../components/opening/ChaoticaPasskeyPlaque.jsx', import.meta.url), 'utf8');
   const passkeyClient = await readFile(new URL('../src/client/chaoticaPasskeyClient.js', import.meta.url), 'utf8');
 
-  assert.match(gate, /payload\.authorized[\s\S]*setReleaseRequested\(true\)[\s\S]*setPhase\('passkey'\)/);
-  assert.match(gate, /releaseRequested \|\| !openingSceneReady/);
-  assert.match(gate, /onLoad=\{scene === 'opening' \? \(\) => setOpeningSceneReady\(true\)/);
+  assert.match(gate, /if \(payload\.authorized === true\) \{\s*authorize\(\);\s*return;\s*\}\s*setPhase\('passkey'\)/);
+  assert.match(gate, /if \(!releaseRequested\) return undefined/);
+  assert.match(gate, /onLoad=\{scene === 'opening' \? \(\) => setOpeningScene\('ready'\)/);
+  assert.match(gate, /onError=\{scene === 'opening' \? \(\) => setOpeningScene\('unavailable'\)/);
+  assert.match(gate, /setTimeout\(releaseGate, OPENING_ART_WAIT_MS\)/);
+  assert.match(gate, /else \{\s*router\.replace\('\/the-assurer'\);/);
+  assert.match(gate, /controller\.abort\(\), SESSION_CHECK_TIMEOUT_MS/);
   assert.match(gate, /window\.ChaoticaNativeDesktop/);
   assert.match(gate, /TOUCH ID IS TRUE\. CHAOTICA IS OPENING\./);
   assert.doesNotMatch(gate, /TOUCH ID IS TRUE\. SPEAK THE OATH\./);
@@ -127,13 +131,16 @@ test('a one-time owner bootstrap can pair the native Touch ID app without leavin
   assert.match(desktop, /FileManager\.default\.removeItem\(at: tokenURL\)/);
   assert.match(desktop, /if hasRevealedWebContent/);
   assert.match(desktop, /if let destination = self\.pendingDeepLinkURL/);
-  assert.match(desktop, /self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil[\s\S]*self\.revealWebContentWhenOpeningSceneIsReady\(\)/);
-  assert.match(desktop, /else if let token = self\.pendingBootstrapToken[\s\S]*self\.establishTrustedDesktopSession\(using: token\)/);
+  assert.match(desktop, /self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil[\s\S]*self\.revealWebContentWhenOpeningSceneIsReady\(requestID: requestID\)/);
+  assert.match(desktop, /let token = self\.readBootstrapTokenFromKeychain\(\)[\s\S]*self\.establishTrustedDesktopSession\(using: token, requestID: requestID\)/);
   assert.match(desktop, /return fetch\('\/api\/chaotica-auth\/trusted-device\/native'/);
   assert.match(desktop, /return response\.ok \? 'paired' : `rejected:/);
   assert.match(desktop, /guard let outcome = value as\? String, outcome == "paired" else \{[\s\S]*self\.deleteBootstrapTokenFromKeychain\(\)[\s\S]*self\.pendingBootstrapToken = nil/);
   assert.match(desktop, /return fetch\('\/api\/chaotica-auth\/session'/);
-  assert.match(desktop, /value as\? String == "authorized"/);
+  assert.match(desktop, /if outcome == "authorized"/);
+  assert.match(desktop, /guard hasPassedTouchID, gateRequestID == nil, !hasRevealedWebContent/);
+  assert.match(desktop, /chaotica-native-session-verified/);
+  assert.match(desktop, /CHAOTICA TOOK TOO LONG TO CONNECT\. TRY AGAIN\./);
   assert.doesNotMatch(desktop, /let payload = value as\? \[String: Any\]/);
   assert.doesNotMatch(desktop, /didFinish navigation:[\s\S]{0,160}if let token = pendingBootstrapToken/);
   assert.doesNotMatch(desktop, /guard !isAuthenticatingWithTouchID, webView\.url == nil/);

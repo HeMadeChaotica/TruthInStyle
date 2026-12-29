@@ -24,7 +24,7 @@ test('THE.ASSURER waits for client storage before rendering date-bound text', as
   const component = await readFile(new URL('../components/sections/TheAssurerSection.jsx', import.meta.url), 'utf8');
 
   assert.match(component, /useSyncExternalStore\(subscribeToHydrationState,\s*getClientHydrationState,\s*getServerHydrationState\)/);
-  assert.match(component, /if \(!isHydrated\)\s*\{\s*return <section className="assurer-oracle-shell"[^>]*aria-busy="true" \/>;/s);
+  assert.match(component, /if \(!isHydrated\)\s*\{\s*return <section className="assurer-oracle-shell assurer-approved-shell"[^>]*aria-busy="true" \/>;/s);
 });
 
 test('DA.EATER waits for client storage before rendering saved daily entries', async () => {

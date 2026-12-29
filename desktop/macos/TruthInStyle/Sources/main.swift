@@ -51,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   private var touchIDRetryButton: NSButton!
   private var hasRevealedWebContent = false
   private var isAuthenticatingWithTouchID = false
+  private var hasPassedTouchID = false
+  private var gateRequestID: UUID?
+  private var gateTimeout: DispatchWorkItem?
+  private var gateNavigation: WKNavigation?
   private var isEstablishingDesktopSession = false
   private var pendingBootstrapToken: String?
   private var pendingDeepLinkURL: URL?
@@ -84,6 +88,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           update: (configuration) => window.webkit?.messageHandlers?.chaoticaReminders?.postMessage({ action: 'update', ...configuration })
         });
       """,
+      injectionTime: .atDocumentStart,
+      forMainFrameOnly: true
+    ))
+
+    configuration.userContentController.addUserScript(WKUserScript(
+      source: "window.ChaoticaNativeSessionManaged = new URLSearchParams(window.location.search).get('native-opening') === '1';",
       injectionTime: .atDocumentStart,
       forMainFrameOnly: true
     ))
@@ -191,11 +201,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
 
   @objc private func retryTouchID() {
-    authenticateDesktopWithTouchID()
+    if hasPassedTouchID {
+      enterFullScreenThenLoadWebContent()
+    } else {
+      authenticateDesktopWithTouchID()
+    }
   }
 
   private func authenticateDesktopWithTouchID() {
-    guard !isAuthenticatingWithTouchID, !hasRevealedWebContent else { return }
+    guard !isAuthenticatingWithTouchID, !hasPassedTouchID, !hasRevealedWebContent else { return }
     isAuthenticatingWithTouchID = true
     desktopGateStatus.isHidden = true
     touchIDRetryButton.isHidden = true
@@ -228,9 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
           )
           return
         }
-        self.pendingBootstrapToken = self.readBootstrapTokenFromKeychain()
-        self.desktopGateStatus.isHidden = true
-        self.touchIDRetryButton.isHidden = true
+        self.hasPassedTouchID = true
         self.enterFullScreenThenLoadWebContent()
       }
     }
@@ -253,15 +265,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
 
   private func enterFullScreenThenLoadWebContent() {
-    guard !window.styleMask.contains(.fullScreen) else {
-      webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
-      return
+    guard hasPassedTouchID, gateRequestID == nil, !hasRevealedWebContent else { return }
+    showDesktopGateStatus("TOUCH ID VERIFIED. CONNECTING TO CHAOTICA…", allowRetry: false)
+    if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+
+    let requestID = UUID()
+    gateRequestID = requestID
+    let timeout = DispatchWorkItem { [weak self] in
+      guard let self, self.gateRequestID == requestID else { return }
+      self.failDesktopGate("CHAOTICA TOOK TOO LONG TO CONNECT. TRY AGAIN.")
     }
-    window.toggleFullScreen(nil)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-      guard let self else { return }
-      self.webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
-    }
+    gateTimeout = timeout
+    DispatchQueue.main.asyncAfter(deadline: .now() + 14, execute: timeout)
+    let gateURL = chaoticaURL.appending(queryItems: [URLQueryItem(name: "native-opening", value: "1")])
+    gateNavigation = webView.load(URLRequest(url: gateURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 12))
+  }
+
+  private func finishDesktopGateRequest() {
+    gateTimeout?.cancel()
+    gateTimeout = nil
+    gateRequestID = nil
+    gateNavigation = nil
+    isEstablishingDesktopSession = false
+  }
+
+  private func failDesktopGate(_ message: String, allowRetry: Bool = true) {
+    finishDesktopGateRequest()
+    webView.stopLoading()
+    showDesktopGateStatus(message, allowRetry: allowRetry)
   }
 
   private func showDesktopGateStatus(_ message: String, allowRetry: Bool) {
@@ -378,7 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       pendingDeepLinkURL = nil
       webView.load(URLRequest(url: destination))
     } else if !isAuthenticatingWithTouchID {
-      authenticateDesktopWithTouchID()
+      retryTouchID()
     }
   }
 
@@ -398,93 +429,146 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    webView.reload()
+    if hasRevealedWebContent {
+      webView.reload()
+    } else if gateRequestID != nil {
+      failDesktopGate("CHAOTICA’S WINDOW COULD NOT FINISH LOADING. TRY AGAIN.")
+    }
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    verifyDesktopSessionAndReveal()
+    guard let requestID = gateRequestID, navigation === gateNavigation else { return }
+    guard webView.url?.scheme == chaoticaURL.scheme, webView.url?.host == chaoticaURL.host else {
+      failDesktopGate("CHAOTICA COULD NOT VERIFY THIS CONNECTION. TRY AGAIN.")
+      return
+    }
+    verifyDesktopSessionAndReveal(requestID: requestID)
   }
 
-  private func establishTrustedDesktopSession(using token: String) {
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    guard gateRequestID != nil, navigation === gateNavigation else { return }
+    failDesktopGate("CHAOTICA COULD NOT LOAD. CHECK YOUR CONNECTION AND TRY AGAIN.")
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    self.webView(webView, didFailProvisionalNavigation: navigation, withError: error)
+  }
+
+  private func establishTrustedDesktopSession(using token: String, requestID: UUID) {
     guard !isEstablishingDesktopSession else { return }
     isEstablishingDesktopSession = true
     guard let tokenData = try? JSONEncoder().encode(token),
           let tokenJSON = String(data: tokenData, encoding: .utf8) else {
-      isEstablishingDesktopSession = false
-      showDesktopGateStatus("CHAOTICA COULD NOT READ THIS MAC'S SECURE PAIRING.", allowRetry: false)
+      failDesktopGate("CHAOTICA COULD NOT READ THIS MAC'S SECURE PAIRING.", allowRetry: false)
       return
     }
     let script = """
       return fetch('/api/chaotica-auth/trusted-device/native', {
         method: 'POST',
+        signal: AbortSignal.timeout(7000),
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: \(tokenJSON) })
       }).then(async response => {
         const body = await response.json().catch(() => ({}));
-        return response.ok ? 'paired' : `rejected:${body.error || 'unknown'}`;
+        return response.ok ? 'paired' : `rejected:${response.status}:${body.error || 'unknown'}`;
       })
     """
     webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
       DispatchQueue.main.async {
-        guard let self else { return }
+        guard let self, self.gateRequestID == requestID else { return }
         self.isEstablishingDesktopSession = false
         switch result {
         case .success(let value):
           guard let outcome = value as? String, outcome == "paired" else {
             let reason = (value as? String)?.replacingOccurrences(of: "rejected:", with: "") ?? "missing_webkit_result"
-            self.deleteBootstrapTokenFromKeychain()
-            self.pendingBootstrapToken = nil
-            self.showDesktopGateStatus("THIS MAC NEEDS A FRESH SECURE PAIRING.", allowRetry: false)
+            if ["400:", "401:", "410:"].contains(where: { reason.hasPrefix($0) }) {
+              self.deleteBootstrapTokenFromKeychain()
+              self.pendingBootstrapToken = nil
+              self.failDesktopGate("THIS MAC NEEDS A FRESH SECURE PAIRING.", allowRetry: false)
+            } else {
+              self.failDesktopGate("CHAOTICA COULD NOT FINISH SECURE PAIRING. TRY AGAIN.")
+            }
             NSLog("CHAOTICA trusted desktop pairing rejected: %@", reason)
             return
           }
           self.deleteBootstrapTokenFromKeychain()
           self.pendingBootstrapToken = nil
-          self.webView.load(URLRequest(url: chaoticaURL, cachePolicy: .reloadIgnoringLocalCacheData))
+          self.revealWebContentWhenOpeningSceneIsReady(requestID: requestID)
         case .failure(let error):
-          self.showDesktopGateStatus("THIS MAC COULD NOT FINISH ITS SECURE PAIRING.", allowRetry: false)
+          self.failDesktopGate("THIS MAC COULD NOT FINISH ITS SECURE PAIRING. TRY AGAIN.")
           NSLog("CHAOTICA trusted desktop pairing failed: %@", error.localizedDescription)
         }
       }
     }
   }
 
-  private func verifyDesktopSessionAndReveal() {
+  private func verifyDesktopSessionAndReveal(requestID: UUID) {
     let script = """
-      return fetch('/api/chaotica-auth/session', { credentials: 'same-origin', cache: 'no-store' })
-        .then(response => response.json())
+      return fetch('/api/chaotica-auth/session', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(7000) })
+        .then(response => { if (!response.ok) throw new Error('session'); return response.json(); })
         .then(payload => payload.authorized === true ? 'authorized' : 'unauthorized')
         .catch(() => 'unreachable')
     """
     webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
       DispatchQueue.main.async {
-        guard let self else { return }
-        if case .success(let value) = result, value as? String == "authorized" {
-          self.deleteBootstrapTokenFromKeychain()
+        guard let self, self.gateRequestID == requestID else { return }
+        guard case .success(let value) = result, let outcome = value as? String, outcome != "unreachable" else {
+          self.failDesktopGate("CHAOTICA COULD NOT VERIFY YOUR SESSION. TRY AGAIN.")
+          return
+        }
+        if outcome == "authorized" {
+          if self.pendingBootstrapToken != nil { self.deleteBootstrapTokenFromKeychain() }
           self.pendingBootstrapToken = nil
-          self.revealWebContentWhenOpeningSceneIsReady()
-        } else if let token = self.pendingBootstrapToken {
-          self.establishTrustedDesktopSession(using: token)
+          self.revealWebContentWhenOpeningSceneIsReady(requestID: requestID)
         } else {
-          self.showDesktopGateStatus("THIS MAC NEEDS A NEW SECURE PAIRING.", allowRetry: false)
+          self.pairDesktopIfNeeded(requestID: requestID)
         }
       }
     }
   }
 
-  private func revealWebContentWhenOpeningSceneIsReady() {
+  private func pairDesktopIfNeeded(requestID: UUID) {
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      guard let self else { return }
+      let token = self.readBootstrapTokenFromKeychain()
+      DispatchQueue.main.async {
+        guard self.gateRequestID == requestID else { return }
+        self.pendingBootstrapToken = token
+        if let token {
+          self.establishTrustedDesktopSession(using: token, requestID: requestID)
+        } else {
+          self.failDesktopGate("THIS MAC NEEDS A NEW SECURE PAIRING.", allowRetry: false)
+        }
+      }
+    }
+  }
+
+  private func revealWebContentWhenOpeningSceneIsReady(requestID: UUID) {
     // The web page contains the same dormant gate as the native splash.  Once
     // navigation completes, reveal it directly instead of polling a CSS class
     // or image state that can change between deployments and trap the app on
     // its static safety frame.
-    guard !hasRevealedWebContent else { return }
+    guard !hasRevealedWebContent, gateRequestID == requestID else { return }
+    webView.evaluateJavaScript("window.ChaoticaNativeSessionVerified = true; window.dispatchEvent(new Event('chaotica-native-session-verified'));") { [weak self] _, error in
+      guard let self, self.gateRequestID == requestID else { return }
+      if error != nil {
+        self.failDesktopGate("CHAOTICA COULD NOT OPEN THE HEART GATE. TRY AGAIN.")
+        return
+      }
+      self.finishDesktopGateRequest()
+      self.revealVerifiedWebContent()
+    }
+  }
+
+  private func revealVerifiedWebContent() {
     hasRevealedWebContent = true
+    desktopGateStatus.isHidden = true
 
     webView.alphaValue = 0
     webView.isHidden = false
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0.35
+      context.duration = 0.2
       self.webView.animator().alphaValue = 1
       self.openingSplashView.animator().alphaValue = 0
     } completionHandler: {

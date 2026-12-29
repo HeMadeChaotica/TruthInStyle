@@ -39,7 +39,7 @@ body:has(.chaotica-opening) { background: #10070b; }
 }
 
 .chaotica-opening[data-phase='opening'] .chaotica-opening-scene-opening {
-  animation: chaotica-pull-through 1450ms cubic-bezier(.16, .82, .18, 1) both;
+  animation: chaotica-pull-through 650ms cubic-bezier(.16, .82, .18, 1) both;
 }
 
 .chaotica-opening[data-phase='password'] .chaotica-opening-scene-password {
@@ -57,7 +57,7 @@ body:has(.chaotica-opening) { background: #10070b; }
     radial-gradient(ellipse at 50% 49%, rgba(255, 242, 220, .98) 0 2%, rgba(255, 185, 204, .82) 5%, rgba(189, 43, 92, .4) 15%, transparent 38%),
     radial-gradient(ellipse at 50% 50%, transparent 18%, rgba(10, 1, 7, .3) 56%, rgba(4, 0, 3, .9) 100%);
   mix-blend-mode: screen;
-  animation: chaotica-seal-flash 1450ms ease-out both;
+  animation: chaotica-seal-flash 650ms ease-out both;
 }
 
 @keyframes chaotica-pull-through {
@@ -326,6 +326,8 @@ body:has(.chaotica-opening) { background: #10070b; }
   color: #f6bbc6 !important;
   font-size: .7rem;
 }
+
+.chaotica-opening-status button { margin-inline-start: .6rem; }
 
 @media (max-width: 720px) {
   .chaotica-auth-plaque,

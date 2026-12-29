@@ -7,10 +7,13 @@ import ChaoticaPasskeyPlaque from './ChaoticaPasskeyPlaque';
 const OATH_TEXT = 'Eugene this is your safest place. Tell it all! Tell it true! Tell it so you will remember how you got through';
 const OATH_PHRASES = ['safest place', 'tell it all', 'tell it true', 'remember how you got through'];
 const GATE_RELEASE_KEY = 'chaotica-gate-released-v1';
+const OPENING_ART_WAIT_MS = 700;
+const OPENING_ANIMATION_MS = 650;
+const SESSION_CHECK_TIMEOUT_MS = 8_000;
 const SCENE_BY_PHASE = {
-  password: '/opening/chaotica-opening-dormant-v1.png',
+  password: '/opening/chaotica-opening-dormant-v1.webp',
   oath: '/opening/chaotica-opening-awakened-v1.png',
-  opening: '/opening/chaotica-opening-opened-v1.png',
+  opening: '/opening/chaotica-opening-opened-v1.webp',
 };
 
 function normalize(value) {
@@ -25,17 +28,19 @@ function countMatchedPhrases(value) {
 export default function ChaoticaOpeningGate() {
   const router = useRouter();
   const recognitionRef = useRef(null);
+  const releaseStartedRef = useRef(false);
   const phaseRef = useRef('password');
   const acceptedRef = useRef(false);
   const [phase, setPhase] = useState('password');
-  const [openingSceneReady, setOpeningSceneReady] = useState(false);
+  const [openingScene, setOpeningScene] = useState('loading');
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [releaseRequested, setReleaseRequested] = useState(false);
   const [heardOath, setHeardOath] = useState('');
   const [message, setMessage] = useState('');
   const [speechSupported, setSpeechSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [speechLevel, setSpeechLevel] = useState(0);
-  const visualPhase = phase === 'passkey' ? 'password' : phase;
+  const visualPhase = phase === 'passkey' || phase === 'connection-error' ? 'password' : phase;
 
   const oathPiecesHeard = countMatchedPhrases(heardOath);
   const spokenOathIsAccepted = oathPiecesHeard >= 3;
@@ -53,27 +58,66 @@ export default function ChaoticaOpeningGate() {
       return undefined;
     }
     let cancelled = false;
+    const authorize = () => {
+      setMessage('TOUCH ID IS TRUE. PREPARING CHAOTICA.');
+      setReleaseRequested(true);
+    };
+    if (window.ChaoticaNativeSessionManaged && new URLSearchParams(window.location.search).get('native-opening') === '1') {
+      window.addEventListener('chaotica-native-session-verified', authorize);
+      if (window.ChaoticaNativeSessionVerified) authorize();
+      return () => window.removeEventListener('chaotica-native-session-verified', authorize);
+    }
+
+    const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), SESSION_CHECK_TIMEOUT_MS);
     const inspectGate = async () => {
-      const response = await fetch('/api/chaotica-auth/session', { cache: 'no-store' });
-      const payload = await response.json().catch(() => ({}));
-      if (cancelled) return;
-      if (payload.authorized) {
-        setMessage('TOUCH ID IS TRUE. PREPARING CHAOTICA.');
-        setReleaseRequested(true);
-      } else {
+      try {
+        const response = await fetch('/api/chaotica-auth/session', { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) throw new Error('Session check failed');
+        const payload = await response.json();
+        if (cancelled) return;
+        if (payload.authorized === true) {
+          authorize();
+          return;
+        }
         setPhase('passkey');
+      } catch {
+        if (!cancelled) {
+          setMessage('CHAOTICA COULD NOT REACH YOUR SESSION.');
+          setPhase('connection-error');
+        }
+      } finally {
+        window.clearTimeout(deadline);
       }
     };
     inspectGate();
-    return () => { cancelled = true; };
-  }, [router]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(deadline);
+      controller.abort();
+    };
+  }, [router, sessionAttempt]);
 
   useEffect(() => {
-    if (!releaseRequested || !openingSceneReady) return;
-    window.sessionStorage.setItem(GATE_RELEASE_KEY, 'true');
-    setMessage('TOUCH ID IS TRUE. CHAOTICA IS OPENING.');
-    setPhase('opening');
-  }, [openingSceneReady, releaseRequested]);
+    if (!releaseRequested) return undefined;
+    const releaseGate = () => {
+      if (releaseStartedRef.current) return;
+      releaseStartedRef.current = true;
+      window.sessionStorage.setItem(GATE_RELEASE_KEY, 'true');
+      if (openingScene === 'ready') {
+        setMessage('TOUCH ID IS TRUE. CHAOTICA IS OPENING.');
+        setPhase('opening');
+      } else {
+        router.replace('/the-assurer');
+      }
+    };
+    if (openingScene !== 'loading') {
+      releaseGate();
+      return undefined;
+    }
+    const timer = window.setTimeout(releaseGate, OPENING_ART_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [openingScene, releaseRequested, router]);
 
   useEffect(() => () => {
     recognitionRef.current?.stop?.();
@@ -132,7 +176,7 @@ export default function ChaoticaOpeningGate() {
 
   useEffect(() => {
     if (phase !== 'opening') return undefined;
-    const timer = window.setTimeout(() => router.replace('/the-assurer'), 1450);
+    const timer = window.setTimeout(() => router.replace('/the-assurer'), OPENING_ANIMATION_MS);
     return () => window.clearTimeout(timer);
   }, [phase, router]);
 
@@ -204,14 +248,15 @@ export default function ChaoticaOpeningGate() {
   return (
     <main className="chaotica-opening" data-phase={visualPhase}>
       <div className="chaotica-opening-scenes" aria-hidden="true">
-        {Object.entries(SCENE_BY_PHASE).map(([scene, source]) => (
+        {Object.entries(SCENE_BY_PHASE).filter(([scene]) => scene !== 'oath' || phase === 'oath').map(([scene, source]) => (
           <img
             key={scene}
             className={`chaotica-opening-scene chaotica-opening-scene-${scene}`}
             src={source}
             alt=""
             draggable={false}
-            onLoad={scene === 'opening' ? () => setOpeningSceneReady(true) : undefined}
+            onLoad={scene === 'opening' ? () => setOpeningScene('ready') : undefined}
+            onError={scene === 'opening' ? () => setOpeningScene('unavailable') : undefined}
           />
         ))}
       </div>
@@ -250,7 +295,13 @@ export default function ChaoticaOpeningGate() {
           {!speechSupported ? <span className="chaotica-visually-hidden">SPOKEN OATH IS UNAVAILABLE IN THIS BROWSER.</span> : null}
         </section>
       ) : null}
-      {message ? <div className="chaotica-opening-status" role="status">{message}</div> : null}
+      {message ? <div className="chaotica-opening-status" role="status">{message}
+        {phase === 'connection-error' ? <button type="button" className="chaotica-oath-enter-button" onClick={() => {
+          setPhase('password');
+          setMessage('CHECKING YOUR CHAOTICA SESSION…');
+          setSessionAttempt((value) => value + 1);
+        }}>TRY AGAIN</button> : null}
+      </div> : null}
     </main>
   );
 }

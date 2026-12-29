@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import '../../styles/sections/thicc-fitt.css';
 import '../../styles/sections/universal-frame.css';
+import '../../styles/sections/approved-crystal-scenes.css';
 import { optionRegistry } from '../../lib/dropdowns/optionRegistry';
 import { CLOCK_IT_KEYS, useClockItNumericOptions, useClockItOptions } from '../../lib/dropdowns/clockItRegistry';
 import { publishThiccFittSessionProof } from '../../src/services/assurerService';
@@ -387,12 +388,22 @@ export default function ThiccFittSection() {
     { id: 'chase', title: 'THE CHASE', summary: `${state.cardio.type || 'CARDIO PENDING'}\n${weeklyDaysTrained} DAYS · ${weeklyTotalHours} HOURS`, content: <>{panelById.chase}{panelById['weekly-battle-tally']}</> },
     { id: 'body-receipts', title: 'BODY RECEIPTS', summary: `WEIGHT ${state.body.weight.today || '—'}\nBODY FAT ${state.body.bodyFat.today || '—'}`, content: panelById['body-receipts'] },
     { id: 'iron-ledger', title: 'IRON.LEDGER', alwaysOpen: true, summary: firstExercise ? `${firstExercise.exercise}\n${firstExercise.sets || '—'} SETS · ${firstExercise.reps || '—'} REPS · ${firstExercise.weight || '—'}` : 'OPEN TO LOG TODAY’S WORKOUT', content: panelById['iron-ledger'] },
-    { id: 'da-vault', title: 'DA.VAULT', alwaysOpen: true, summary: 'FOUR ROW VAULT LOG', content: panelById['da-vault'] },
+    { id: 'da-vault', title: 'DA.VAULT', summary: `${state.vaultRows.filter((row) => row.compound).length} OF ${VAULT_ROW_COUNT} ROWS`, content: panelById['da-vault'] },
     { id: 'upup-juice', title: 'UPUP JUICE', summary: `${caffeineTotal} MG THIS WEEK\n${caffeineAvg} MG DAILY AVERAGE`, content: panelById['caffeine-tally'] },
     { id: 'trophy-wall', title: 'TROPHY WALL', summary: `${photoSlots.filter((slot) => state.photo[slot.key]).length} OF ${photoSlots.length} RECEIPTS SEALED`, content: panelById['proof-wall'] },
     { id: 'sleep-watch', title: 'SLEEP WATCH', summary: `${todaySleep.sleep_total || 'NO SLEEP TOTAL'}\n${todaySleep.sleep_quality || 'QUALITY PENDING'}`, content: panelById['sleep-watch'] },
     { id: 'how-doin', title: 'SO HOW YOU DOIN ⁉️', summary: `${state.soHowYouDoin || 'CHECK-IN PENDING'}\n${state.soHowYouDoinNotes || 'OPEN TO COMPLETE SESSION NOTES'}`, content: panelById['how-doin'] },
   ];
 
-  return <SectionShell className="tf30-shell thicc-fitt-page"><ScenePlate><div className="tf30-bg" /></ScenePlate><FloatingCrystalTileDeck className="tf30-floating-deck" tiles={tiles} ariaLabel="THICC.FITT training stations" /></SectionShell>;
+  return (
+    <SectionShell className="tf30-shell thicc-fitt-page tf30-approved-shell">
+      <div className="tf30-approved-stage">
+        <ScenePlate><div className="tf30-bg" /></ScenePlate>
+        <div className="tf30-approved-board">
+          <h1>THICC.FITT</h1>
+          <FloatingCrystalTileDeck className="tf30-floating-deck" tiles={tiles} ariaLabel="THICC.FITT training stations" />
+        </div>
+      </div>
+    </SectionShell>
+  );
 }

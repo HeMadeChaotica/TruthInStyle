@@ -35,6 +35,7 @@ import {
 } from '../../lib/theAssurer/weatherOptions';
 import { getStoredSummationActiveDay, PENNY_FOR_YOUR_THOUGHTS_QUESTIONS, getChaoticaDayNumber, SUMMATION_ACTIVE_DAY_CHANGED_EVENT } from '../../src/services/summationService';
 import '../../styles/sections/the-assurer.css';
+import '../../styles/sections/approved-crystal-scenes.css';
 import SpotifyTrackPicker from '../shared/SpotifyTrackPicker';
 
 const ASSURER_TITLE_STORAGE_KEY = 'the_assurer_title_of_day';
@@ -47,10 +48,10 @@ const getServerHydrationState = () => false;
 
 const ASSURER_PHASES = ['morning', 'day', 'evening', 'night'];
 const ASSURER_PHASE_SCENES = {
-  morning: '/backgrounds/THE-ASSURER/the-assurer-morning-scene-v1.png',
-  day: '/backgrounds/THE-ASSURER/the-assurer-day-scene-v1.png',
-  evening: '/backgrounds/THE-ASSURER/the-assurer-evening-scene-v1.png',
-  night: '/backgrounds/THE-ASSURER/the-assurer-night-scene-v1.png',
+  morning: '/backgrounds/THE-ASSURER/chaotica-morning-v2.webp',
+  day: '/backgrounds/THE-ASSURER/chaotica-day-v2.webp',
+  evening: '/backgrounds/THE-ASSURER/chaotica-evening-v2.webp',
+  night: '/backgrounds/THE-ASSURER/chaotica-night-v2.webp',
 };
 
 const MOMENT_BACKS = {
@@ -1111,13 +1112,13 @@ export default function TheAssurerSection() {
   }, [assurerNativePayload, storageDate, storageLoaded]);
 
   if (!isHydrated) {
-    return <section className="assurer-oracle-shell" aria-label="THE.ASSURER oracle board" aria-busy="true" />;
+    return <section className="assurer-oracle-shell assurer-approved-shell" aria-label="THE.ASSURER oracle board" aria-busy="true" />;
   }
 
   return (
-    <section className="assurer-oracle-shell" aria-label="THE.ASSURER oracle board">
+    <section className="assurer-oracle-shell assurer-approved-shell" aria-label="THE.ASSURER oracle board">
       <div
-        className={`assurer-oracle-stage assurer-phase-layout assurer-phase-${assurerPhase}`}
+        className={`assurer-oracle-stage assurer-phase-layout assurer-approved-layout assurer-phase-${assurerPhase}`}
         data-assurer-phase={assurerPhase}
       >
         <img
@@ -1130,11 +1131,6 @@ export default function TheAssurerSection() {
           <article className="assurer-widget assurer-title-cluster" data-slot="01">
             <div className="assurer-widget-content assurer-title-content">
               <div className="assurer-title-fields">
-                <div className="assurer-title-meta">
-                  <time dateTime={date}>{date}</time>
-                  <span>TELL NO LIES</span>
-                  <span>CHAOTICA DAY #{chaoticaDayNumber ?? 0}</span>
-                </div>
                 <input
                   id="assurer-title-of-day"
                   className="assurer-control assurer-title-input"
@@ -1143,6 +1139,11 @@ export default function TheAssurerSection() {
                   aria-label="TITLE OF THE DAY"
                   placeholder="TITLE OF THE DAY"
                 />
+                <div className="assurer-title-meta">
+                  <time dateTime={storageDate}>{date}</time>
+                  <span aria-hidden="true">·</span>
+                  <span>CHAOTICA DAY #{chaoticaDayNumber ?? 0}</span>
+                </div>
               </div>
             </div>
           </article>
