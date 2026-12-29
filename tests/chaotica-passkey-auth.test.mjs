@@ -12,9 +12,13 @@ test('CHAOTICA opens directly with its registered passkey', async () => {
   assert.match(gate, /onLoad=\{scene === 'opening' \? \(\) => setOpeningScene\('ready'\)/);
   assert.match(gate, /onError=\{scene === 'opening' \? \(\) => setOpeningScene\('unavailable'\)/);
   assert.match(gate, /setTimeout\(releaseGate, OPENING_ART_WAIT_MS\)/);
-  assert.match(gate, /else \{\s*router\.replace\('\/the-assurer'\);/);
+  assert.match(gate, /else \{\s*openDashboard\(\);/);
+  assert.match(gate, /setTimeout\(openDashboard, OPENING_ANIMATION_MS\)/);
+  assert.match(gate, /window\.location\.replace\('\/the-assurer\?from=opening'\)/);
+  assert.match(gate, /sessionAttempt === 0 && params\.get\('opening'\) === 'retry'/);
+  assert.match(gate, /}, DASHBOARD_LOAD_TIMEOUT_MS\)/);
   assert.match(gate, /controller\.abort\(\), SESSION_CHECK_TIMEOUT_MS/);
-  assert.match(gate, /window\.ChaoticaNativeDesktop/);
+  assert.match(gate, /window\.ChaoticaNativeSessionManaged/);
   assert.match(gate, /TOUCH ID IS TRUE\. CHAOTICA IS OPENING\./);
   assert.doesNotMatch(gate, /TOUCH ID IS TRUE\. SPEAK THE OATH\./);
   assert.match(gate, /<ChaoticaPasskeyPlaque/);
@@ -73,6 +77,8 @@ test('the browser passkey session is owner-verified before httpOnly cookies are 
   assert.match(serverAuth, /maxAge: TRUSTED_DEVICE_TTL_SECONDS/);
   assert.match(middleware, /TRUSTED_DEVICE_TTL_SECONDS = 60 \* 60 \* 24 \* 365/);
   assert.match(middleware, /maxAge: TRUSTED_DEVICE_TTL_SECONDS/);
+  assert.doesNotMatch(middleware, /CHAOTICA_GATE_PASSWORD|passwordSessionIsValid/);
+  assert.match(middleware, /entrance\.searchParams\.set\('opening', 'retry'\)/);
 });
 
 test('the long-lived desktop session refreshes before it is cleared', async () => {

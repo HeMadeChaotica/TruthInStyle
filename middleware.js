@@ -28,49 +28,6 @@ const SESSION_COOKIE_OPTIONS = {
   path: '/',
 };
 
-function canonicalizePassword(value) {
-  // Match the server-side password gate: no accidental dashboard-paste
-  // whitespace, while retaining case sensitivity and internal characters.
-  return String(value || '').normalize('NFC').trim();
-}
-
-function encodeBase64Url(bytes) {
-  let binary = '';
-  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-async function passwordSessionIsValid(request) {
-  const password = canonicalizePassword(process.env.CHAOTICA_GATE_PASSWORD);
-  if (!password) return false;
-
-  const raw = request.cookies.get(CHAOTICA_PASSWORD_SESSION_COOKIE)?.value || '';
-  const [expiresAtText, receivedSignature] = raw.split('.', 2);
-  const expiresAt = Number(expiresAtText);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000) || !receivedSignature) return false;
-
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(password),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const signatureBytes = new Uint8Array(await crypto.subtle.sign(
-    'HMAC',
-    key,
-    new TextEncoder().encode(`CHAOTICA_PASSWORD_GATE:${expiresAt}`),
-  ));
-  const expectedSignature = encodeBase64Url(signatureBytes);
-  if (receivedSignature.length !== expectedSignature.length) return false;
-
-  let mismatch = 0;
-  for (let index = 0; index < expectedSignature.length; index += 1) {
-    mismatch |= expectedSignature.charCodeAt(index) ^ receivedSignature.charCodeAt(index);
-  }
-  return mismatch === 0;
-}
-
 async function verifyAccessToken({ accessToken, supabaseUrl, anonKey, ownerEmail }) {
   if (!accessToken) return false;
   const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
@@ -113,22 +70,19 @@ export async function middleware(request) {
   const isProtected = PROTECTED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   if (!isProtected) return NextResponse.next();
 
-  const passwordGateConfigured = Boolean(canonicalizePassword(process.env.CHAOTICA_GATE_PASSWORD));
-  if (passwordGateConfigured) {
-    if (await passwordSessionIsValid(request)) return NextResponse.next();
-    const redirect = NextResponse.redirect(new URL('/', request.url));
-    redirect.cookies.delete(CHAOTICA_PASSWORD_SESSION_COOKIE);
-    return redirect;
+  const entrance = new URL('/', request.url);
+  if (pathname === '/the-assurer' && request.nextUrl.searchParams.get('from') === 'opening') {
+    entrance.searchParams.set('opening', 'retry');
   }
 
   const accessToken = request.cookies.get(CHAOTICA_ACCESS_COOKIE)?.value;
   const refreshToken = request.cookies.get(CHAOTICA_REFRESH_COOKIE)?.value;
-  if (!accessToken && !refreshToken) return NextResponse.redirect(new URL('/', request.url));
+  if (!accessToken && !refreshToken) return NextResponse.redirect(entrance);
 
   const supabaseUrl = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const anonKey = String(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
   const ownerEmail = String(process.env.CHAOTICA_OWNER_EMAIL || '').trim().toLowerCase();
-  if (!supabaseUrl || !anonKey || !ownerEmail) return NextResponse.redirect(new URL('/', request.url));
+  if (!supabaseUrl || !anonKey || !ownerEmail) return NextResponse.redirect(entrance);
 
   try {
     const verified = await verifyAccessToken({ accessToken, supabaseUrl, anonKey, ownerEmail });
@@ -155,7 +109,7 @@ export async function middleware(request) {
     // Treat auth verification failures as unauthenticated.
   }
 
-  const redirect = NextResponse.redirect(new URL('/', request.url));
+  const redirect = NextResponse.redirect(entrance);
   redirect.cookies.delete(CHAOTICA_ACCESS_COOKIE);
   redirect.cookies.delete(CHAOTICA_REFRESH_COOKIE);
   redirect.cookies.delete(LEGACY_CHAOTICA_ACCESS_COOKIE);
